@@ -1,6 +1,6 @@
 # SỔ BẾP NHÀ MÌNH – KỊCH BẢN & KẾT QUẢ KIỂM THỬ
 
-Người test: Claude (đóng vai tester) · Bắt đầu: 16/11/2026 · Bản app: commit `acb7000` (nhánh `TAN`)
+Người test: Claude (đóng vai tester) · Bắt đầu: 16/11/2026 · Bản app: commit `08bab0b` (nhánh `TAN`)
 Môi trường: máy ảo `Medium_Phone` (Android API 37, 1080×2400), đang đăng nhập Google `taptanhlamgame@gmail.com`.
 Cách test: chạy thật trên máy ảo, bấm bằng `adb` + đọc màn hình (`uiautomator dump`) + chụp màn hình,
 kiểm dữ liệu bằng cách kéo `sobep.db` về đọc bằng sqlite (xem Phụ lục).
@@ -21,7 +21,7 @@ Thứ tự còn lại: **J, K, L trước rồi mới I** – để khi xoá mó
 kiểm được dữ liệu liên quan bị xoá theo.
 
 > **Lưu ý 18/11**: máy ảo mở bằng `-no-snapshot-save` nên tắt đi là **mất hết thay đổi** (quay về bản lưu cũ ngày 10/11):
-> món `TEST Mi xao bo 2` và ảnh thử đã mất, bản app cũng là bản 10/11 → đã `./gradlew installDebug` lại bản `acb7000`
+> món `TEST Mi xao bo 2` và ảnh thử đã mất, bản app cũng là bản 10/11 → đã `./gradlew installDebug` lại bản `08bab0b`
 > và tạo món thử mới. Phiên sau nên mở máy ảo **không** có `-no-snapshot-save` để giữ trạng thái.
 
 | Nhóm | Chức năng | Trạng thái |
