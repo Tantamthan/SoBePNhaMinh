@@ -24,16 +24,11 @@ import com.sobep.util.IntentKeys;
 import java.io.File;
 
 /**
- * Màn 3 · Chi tiết món (CN02). Nhận mã món qua Intent, đọc món + nguyên liệu + các bước
- * từ Room qua RecipeDetailViewModel, quy đổi định lượng theo số người đang chọn.
- * Minh hoạ đủ các loại Intent:
- * - Tường minh: mở Chế độ nấu, mở màn Sửa món (chờ kết quả trả về).
- * - Ngầm định: Chia sẻ (ACTION_SEND), mở Video (ACTION_VIEW) bằng app khác trên máy.
- * CN15: nút "Đăng lên cộng đồng" chỉ hiện khi đã đăng nhập; hỏi xác nhận trước khi đăng.
+ * Màn 3 · Chi tiết món (CN02): quy đổi định lượng theo số người, Chế độ nấu, Sửa, Chia sẻ, Video.
+ * CN15: nút "Đăng lên cộng đồng" chỉ hiện khi đã đăng nhập.
  */
 public class RecipeDetailActivity extends BaseActivity {
 
-    // Món chưa lưu link video riêng thì tìm tên món trên YouTube
     private static final String VIDEO_SEARCH_URL = "https://www.youtube.com/results?search_query=";
 
     private ActivityRecipeDetailBinding binding;
@@ -42,11 +37,10 @@ public class RecipeDetailActivity extends BaseActivity {
     private StepAdapter stepAdapter;
     private long recipeId;
 
-    // Món đang hiển thị (null khi Room chưa đọc xong) và số người đang chọn
     private Recipe currentRecipe;
     private int currentServings;
 
-    // Mở màn Sửa món và chờ kết quả. Không cần tự đọc lại: Room báo thay đổi qua LiveData
+    // Không cần tự đọc lại: Room báo thay đổi qua LiveData
     private final ActivityResultLauncher<Intent> editRecipeLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -62,7 +56,6 @@ public class RecipeDetailActivity extends BaseActivity {
         setContentView(binding.getRoot());
         applySystemBarInsets(binding.getRoot());
 
-        // Đọc mã món mà màn trước gửi sang
         recipeId = getIntent().getLongExtra(IntentKeys.EXTRA_RECIPE_ID, IntentKeys.NO_RECIPE_ID);
         if (recipeId == IntentKeys.NO_RECIPE_ID) {
             showToast(R.string.msg_recipe_not_found);
@@ -81,12 +74,11 @@ public class RecipeDetailActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Có thể vừa đăng nhập / đăng xuất ở màn khác → ẩn/hiện nút Đăng lên cộng đồng
+        // Có thể vừa đăng nhập / đăng xuất ở màn khác
         binding.buttonPublish.setVisibility(viewModel.isSignedIn() ? View.VISIBLE : View.GONE);
     }
 
     private void setupLists() {
-        // LinearLayoutManager đã khai báo trong activity_recipe_detail.xml
         ingredientAdapter = new IngredientAdapter();
         binding.recyclerIngredients.setAdapter(ingredientAdapter);
         stepAdapter = new StepAdapter();
@@ -96,7 +88,6 @@ public class RecipeDetailActivity extends BaseActivity {
     private void observeViewModel() {
         viewModel.getRecipe().observe(this, recipe -> {
             if (recipe == null) {
-                // Mã món không có trong CSDL
                 showToast(R.string.msg_recipe_not_found);
                 finish();
                 return;
@@ -110,11 +101,9 @@ public class RecipeDetailActivity extends BaseActivity {
                 showServings();
             }
         });
-        // Nguyên liệu đã nhân theo số người; các bước lấy nguyên từ CSDL
         viewModel.getIngredients().observe(this, ingredientAdapter::submitList);
         viewModel.getSteps().observe(this, stepAdapter::submitList);
 
-        // CN15: đang đăng → khoá nút, đổi chữ; đăng xong → báo kết quả một lần
         viewModel.isPublishing().observe(this, publishing -> {
             boolean busy = Boolean.TRUE.equals(publishing);
             binding.buttonPublish.setEnabled(!busy);
@@ -128,7 +117,6 @@ public class RecipeDetailActivity extends BaseActivity {
         });
     }
 
-    /** Điền thông tin chung của món lên màn hình. */
     private void showRecipe(Recipe recipe) {
         binding.textTitle.setText(recipe.name);
         binding.textCategory.setText(CategoryNames.of(this, recipe.category));
@@ -140,7 +128,6 @@ public class RecipeDetailActivity extends BaseActivity {
         binding.buttonFavorite.setContentDescription(getString(recipe.favorite
                 ? R.string.cd_remove_favorite : R.string.cd_add_favorite));
 
-        // Có ảnh thì hiện ảnh, chưa có thì giữ icon bát
         if (recipe.imagePath != null && new File(recipe.imagePath).exists()) {
             binding.imagePhoto.setImageURI(Uri.fromFile(new File(recipe.imagePath)));
             binding.imagePhoto.setVisibility(View.VISIBLE);
@@ -150,7 +137,6 @@ public class RecipeDetailActivity extends BaseActivity {
             binding.imagePlaceholder.setVisibility(View.VISIBLE);
         }
 
-        // Ghi chú trống thì ẩn cả khung ghi chú
         boolean hasNote = recipe.note != null && !recipe.note.trim().isEmpty();
         binding.layoutNote.setVisibility(hasNote ? View.VISIBLE : View.GONE);
         binding.textNote.setText(hasNote ? recipe.note.trim() : "");
@@ -167,14 +153,13 @@ public class RecipeDetailActivity extends BaseActivity {
         binding.buttonBack.setOnClickListener(v -> finish());
         binding.buttonFavorite.setOnClickListener(v -> viewModel.toggleFavorite());
 
-        // Bấm +/- chỉ báo cho ViewModel; ViewModel tính lại nguyên liệu rồi LiveData cập nhật màn hình
         binding.buttonDecrease.setOnClickListener(v -> viewModel.decreaseServings());
         binding.buttonIncrease.setOnClickListener(v -> viewModel.increaseServings());
 
         binding.buttonShare.setOnClickListener(v -> shareRecipe());
         binding.buttonVideo.setOnClickListener(v -> openVideo());
 
-        // Gửi kèm mã món → AddEditRecipe hiểu là chế độ Sửa
+        // Gửi kèm mã món → chế độ Sửa
         binding.buttonEdit.setOnClickListener(v -> {
             Intent intent = new Intent(this, AddEditRecipeActivity.class);
             intent.putExtra(IntentKeys.EXTRA_RECIPE_ID, recipeId);
@@ -190,10 +175,7 @@ public class RecipeDetailActivity extends BaseActivity {
         });
     }
 
-    /**
-     * CN15: hộp xác nhận nói rõ món sẽ công khai, có kèm ảnh hay không (bước 8d), tên hiển thị là gì
-     * → bấm Đăng mới gửi.
-     */
+    /** CN15: hỏi xác nhận trước khi đăng (món sẽ công khai, có kèm ảnh không, tên hiển thị). */
     private void confirmPublish() {
         if (currentRecipe == null) {
             return;
@@ -212,7 +194,7 @@ public class RecipeDetailActivity extends BaseActivity {
                 .show();
     }
 
-    /** Intent ngầm định: không chỉ rõ app nào, hệ thống hiện danh sách app có thể nhận chữ. */
+    /** Intent ngầm định ACTION_SEND. */
     private void shareRecipe() {
         if (currentRecipe == null) {
             return;
@@ -225,7 +207,7 @@ public class RecipeDetailActivity extends BaseActivity {
         startActivity(Intent.createChooser(sendIntent, getString(R.string.share_chooser_title)));
     }
 
-    /** Intent ngầm định: mở link video của món, chưa có link thì tìm tên món trên YouTube. */
+    /** Intent ngầm định: mở link video, chưa có link thì tìm trên YouTube. */
     private void openVideo() {
         if (currentRecipe == null) {
             return;
@@ -237,7 +219,6 @@ public class RecipeDetailActivity extends BaseActivity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())));
         } catch (ActivityNotFoundException e) {
-            // Máy không có app nào mở được link
             showToast(R.string.msg_no_app_to_open);
         }
     }

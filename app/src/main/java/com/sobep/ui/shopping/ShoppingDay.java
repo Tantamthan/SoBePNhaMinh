@@ -11,20 +11,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Một nhóm trong danh sách đi chợ: một ngày nấu (các món của ngày đó + nguyên liệu cần mua),
- * hoặc nhóm "Tự thêm" (date = null) gồm các dòng người dùng tự gõ.
- * Không phải bảng CSDL — ViewModel ghép từ shopping_items + meal_plans.
- */
+/** Một nhóm đi chợ: một ngày nấu, hoặc nhóm "Tự thêm" (date = null). */
 public class ShoppingDay {
 
-    // "yyyy-MM-dd"; null = nhóm Tự thêm
+    // null = nhóm Tự thêm
     @Nullable
     public final String dateKey;
     @Nullable
     public final Calendar date;
     public final boolean today;
-    // Các món nấu trong ngày (để ghi tiêu đề "Tối: Canh trứng cà chua")
     public final List<MealPlanWithRecipe> meals = new ArrayList<>();
     public final List<ShoppingItem> items = new ArrayList<>();
 
@@ -38,7 +33,6 @@ public class ShoppingDay {
         return dateKey == null;
     }
 
-    /** Ngày nấu từ 2 món trở lên → mỗi nguyên liệu ghi thêm "cho món nào". */
     public boolean hasSeveralRecipes() {
         Set<Long> recipeIds = new HashSet<>();
         for (MealPlanWithRecipe meal : meals) {

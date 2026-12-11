@@ -30,18 +30,13 @@ import com.sobep.util.IntentKeys;
 import java.util.List;
 
 /**
- * Màn 9 · Khám phá món (CN06): món mẫu đọc từ assets/mon_mau.json (không cần mạng, không cần đăng nhập).
- * Tìm theo tên món / nguyên liệu (bỏ dấu), lọc theo 8 ô gợi ý; bấm món → bảng xem trước (BottomSheetDialog);
- * bấm "Lưu vào sổ" hoặc nút + → chép thành món thật trong CSDL. Món đã lưu → "Mở món trong sổ" (Intent tường minh).
- *
- * CN15: khi đã đăng nhập có thêm tab Cộng đồng (bài đọc từ Firestore). Dùng chung danh sách, bảng xem trước và
- * "Lưu vào sổ"; bài người khác có nút Báo cáo, bài của mình có nút Gỡ bài. Chưa đăng nhập thì ẩn hẳn thanh tab.
- * Bước 8d: bài có ảnh → ảnh nhỏ trong danh sách, ảnh lớn trong bảng xem trước, lưu vào sổ thì lưu cả ảnh.
+ * Màn 9 · Khám phá món (CN06): món mẫu từ assets, tìm / lọc, xem trước, lưu vào sổ.
+ * CN15: đã đăng nhập thì có thêm tab Cộng đồng (Firestore), có Báo cáo / Gỡ bài.
  */
 public class DiscoverActivity extends BaseActivity
         implements DiscoverRecipeAdapter.OnSampleClickListener {
 
-    // Lý do báo cáo: chữ hiển thị và mã gửi lên Firestore (cùng thứ tự)
+    // Cùng thứ tự với REPORT_REASON_CODES
     private static final int[] REPORT_REASON_LABELS = {
             R.string.report_reason_inappropriate, R.string.report_reason_spam, R.string.report_reason_other
     };
@@ -54,7 +49,6 @@ public class DiscoverActivity extends BaseActivity
     private KeywordTileAdapter tileAdapter;
     private DiscoverRecipeAdapter recipeAdapter;
 
-    // Bảng xem trước đang mở (null khi đã đóng)
     private BottomSheetDialog previewDialog;
     private BottomSheetRecipePreviewBinding previewBinding;
     private SampleRecipe previewSample;
@@ -78,13 +72,12 @@ public class DiscoverActivity extends BaseActivity
     @Override
     protected void onResume() {
         super.onResume();
-        // Có thể vừa đăng nhập / đăng xuất ở màn Tài khoản → ẩn/hiện tab Cộng đồng cho đúng
+        // Có thể vừa đăng nhập / đăng xuất ở màn Tài khoản
         viewModel.refreshSignIn();
         recipeAdapter.setCurrentUid(viewModel.getCurrentUid());
     }
 
     private void setupLists() {
-        // GridLayoutManager / LinearLayoutManager đã khai báo trong activity_discover.xml
         tileAdapter = new KeywordTileAdapter(tile -> viewModel.toggleTile(tile.key));
         binding.recyclerKeywords.setAdapter(tileAdapter);
         recipeAdapter = new DiscoverRecipeAdapter(this);
@@ -115,7 +108,6 @@ public class DiscoverActivity extends BaseActivity
         });
     }
 
-    /** Thanh 2 tab (MaterialButtonToggleGroup): bấm nút nào thì báo ViewModel đổi tab. */
     private void setupTabs() {
         binding.toggleTabs.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (!isChecked) {
@@ -140,7 +132,6 @@ public class DiscoverActivity extends BaseActivity
         });
         viewModel.getKeyword().observe(this, k -> showHeading());
 
-        // Món nào đã lưu (đọc từ Room) → nhãn "Đã lưu" trong danh sách và trạng thái bảng xem trước
         viewModel.getSavedSamples().observe(this, saved -> {
             recipeAdapter.setSaved(saved);
             updatePreviewSavedState();
@@ -158,7 +149,6 @@ public class DiscoverActivity extends BaseActivity
             }
         });
 
-        // ---- Tab Cộng đồng ----
         viewModel.isSignedIn().observe(this, signedIn ->
                 binding.toggleTabs.setVisibility(Boolean.TRUE.equals(signedIn) ? View.VISIBLE : View.GONE));
         viewModel.getTab().observe(this, this::showTab);
@@ -175,7 +165,7 @@ public class DiscoverActivity extends BaseActivity
                 viewModel.consumeMessage();
             }
         });
-        // Bước 8d: tải xong ảnh lớn → thay ảnh nhỏ trong bảng xem trước (nếu bảng vẫn đang mở đúng bài đó)
+        // Tải xong ảnh lớn → thay ảnh nhỏ trong bảng xem trước
         viewModel.getPreviewPhoto().observe(this, this::showPreviewPhoto);
     }
 
@@ -199,7 +189,6 @@ public class DiscoverActivity extends BaseActivity
         return Integer.valueOf(DiscoverViewModel.TAB_COMMUNITY).equals(viewModel.getTab().getValue());
     }
 
-    /** Đổi tab: ô gợi ý chỉ có ở Món mẫu, nút tải lại + vòng xoay chỉ có ở Cộng đồng. */
     private void showTab(Integer tab) {
         boolean community = Integer.valueOf(DiscoverViewModel.TAB_COMMUNITY).equals(tab);
         binding.toggleTabs.check(community ? R.id.buttonTabCommunity : R.id.buttonTabSamples);
@@ -211,10 +200,7 @@ public class DiscoverActivity extends BaseActivity
         updateEmptyState();
     }
 
-    /**
-     * Dòng "không có món": ẩn khi đang tải. Tab Cộng đồng (không gõ tìm) lấy câu từ ViewModel:
-     * tải lỗi / mọi bài đã bị ẩn vì đã báo cáo / chưa có bài nào (mời đăng bài đầu tiên).
-     */
+    /** Dòng "không có món"; tab Cộng đồng lấy câu từ ViewModel. */
     private void updateEmptyState() {
         boolean community = isCommunityTab();
         boolean loading = community && Boolean.TRUE.equals(viewModel.isCommunityLoading().getValue());
@@ -227,11 +213,7 @@ public class DiscoverActivity extends BaseActivity
         binding.textEmpty.setVisibility(empty && !loading ? View.VISIBLE : View.GONE);
     }
 
-    /**
-     * Tiêu đề kết quả, khớp đúng điều kiện đang lọc (ViewModel lọc theo CẢ chữ tìm VÀ ô đang chọn):
-     * có chữ + có ô → "Kết quả cho “trung” trong Gà"; chỉ có chữ → "Kết quả cho …";
-     * chỉ có ô → tên ô; không có gì → "Tất cả món". Tab Cộng đồng không có ô → "Món mới từ cộng đồng".
-     */
+    /** Tiêu đề kết quả, khớp điều kiện đang lọc (chữ tìm + ô đang chọn). */
     private void showHeading() {
         String keyword = viewModel.getKeyword().getValue();
         KeywordTile tile = viewModel.getSelectedTile().getValue() == null
@@ -255,8 +237,6 @@ public class DiscoverActivity extends BaseActivity
         }
     }
 
-    // ---------- Bấm trên món ----------
-
     @Override
     public void onSampleClick(SampleRecipe sample) {
         showPreview(sample);
@@ -267,7 +247,6 @@ public class DiscoverActivity extends BaseActivity
         viewModel.saveToBook(sample);
     }
 
-    /** Bảng xem trước trượt từ dưới lên (BottomSheetDialog + bottom_sheet_recipe_preview.xml). */
     private void showPreview(SampleRecipe sample) {
         dismissPreview();
         previewSample = sample;
@@ -281,7 +260,6 @@ public class DiscoverActivity extends BaseActivity
         previewBinding.textIngredients.setText(buildIngredientLines(sample));
         previewBinding.textStepsCount.setText(getString(R.string.format_steps_count, sample.steps.size()));
 
-        // Bài cộng đồng: "Đăng bởi …", nút Báo cáo / Gỡ bài (ẩn hiện trong updatePreviewSavedState)
         if (sample instanceof CommunityRecipe) {
             CommunityRecipe post = (CommunityRecipe) sample;
             previewBinding.textAuthor.setText(getString(R.string.format_posted_by,
@@ -290,7 +268,7 @@ public class DiscoverActivity extends BaseActivity
             previewBinding.buttonReport.setOnClickListener(v -> confirmReport(post));
             previewBinding.buttonRemovePost.setOnClickListener(v -> confirmRemove(post));
 
-            // Bước 8d: có ảnh → hiện ngay ảnh nhỏ (đã có sẵn trong danh sách), rồi tải ảnh lớn thay vào
+            // Hiện ngay ảnh nhỏ rồi tải ảnh lớn thay vào
             Bitmap thumb = recipeAdapter.thumbOf(post);
             if (thumb != null) {
                 previewBinding.imagePhoto.setClipToOutline(true);
@@ -314,7 +292,6 @@ public class DiscoverActivity extends BaseActivity
         previewDialog.show();
     }
 
-    /** "· Trứng gà 2 quả", mỗi nguyên liệu một dòng. */
     private String buildIngredientLines(SampleRecipe sample) {
         StringBuilder lines = new StringBuilder();
         for (Ingredient ingredient : sample.ingredients) {
@@ -327,11 +304,7 @@ public class DiscoverActivity extends BaseActivity
         return lines.toString();
     }
 
-    /**
-     * Chưa lưu → nút "Lưu vào sổ"; đã lưu → "Món này đã có trong sổ" + nút "Mở món trong sổ".
-     * Bài cộng đồng của mình → không có phần lưu (món vốn ở trong sổ), chỉ có nút "Gỡ bài";
-     * bài của người khác → thêm nút "Báo cáo".
-     */
+    /** Chưa lưu → "Lưu vào sổ"; đã lưu → "Mở món trong sổ"; bài của mình → "Gỡ bài", của người khác → "Báo cáo". */
     private void updatePreviewSavedState() {
         if (previewBinding == null || previewSample == null) {
             return;
@@ -345,7 +318,6 @@ public class DiscoverActivity extends BaseActivity
         previewBinding.buttonRemovePost.setVisibility(isMine ? View.VISIBLE : View.GONE);
     }
 
-    /** Intent tường minh: mở món đã lưu ở màn Chi tiết món, gửi kèm mã món trong sổ. */
     private void openInBook(SampleRecipe sample) {
         Long recipeId = viewModel.getSavedRecipeId(sample);
         if (recipeId == null) {
@@ -357,15 +329,11 @@ public class DiscoverActivity extends BaseActivity
         startActivity(intent);
     }
 
-    // ---------- Báo cáo / gỡ bài cộng đồng ----------
-
-    /** Hộp thoại chọn 1 lý do rồi gửi báo cáo. Gửi xong bài bị ẩn trên máy này. */
     private void confirmReport(CommunityRecipe post) {
         CharSequence[] labels = new CharSequence[REPORT_REASON_LABELS.length];
         for (int i = 0; i < labels.length; i++) {
             labels[i] = getString(REPORT_REASON_LABELS[i]);
         }
-        // Mảng 1 phần tử để lambda bên dưới ghi lại được lựa chọn
         final int[] chosen = {0};
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.dialog_report_title)
@@ -378,7 +346,6 @@ public class DiscoverActivity extends BaseActivity
                 .show();
     }
 
-    /** Hỏi lại trước khi gỡ bài của mình. */
     private void confirmRemove(CommunityRecipe post) {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.dialog_remove_post_title)
@@ -407,7 +374,7 @@ public class DiscoverActivity extends BaseActivity
 
     @Override
     protected void onDestroy() {
-        // Đóng bảng xem trước trước khi Activity bị huỷ (vd xoay màn hình), tránh rò cửa sổ
+        // Đóng bảng xem trước trước khi Activity bị huỷ, tránh rò cửa sổ
         dismissPreview();
         super.onDestroy();
     }

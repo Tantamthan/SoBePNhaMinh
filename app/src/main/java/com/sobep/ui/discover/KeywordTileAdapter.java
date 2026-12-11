@@ -15,10 +15,7 @@ import com.sobep.databinding.ItemDiscoverTileBinding;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Adapter lưới 8 ô gợi ý nguyên liệu ở màn Khám phá (item_discover_tile.xml).
- * Danh sách ô cố định (KeywordTile.ALL); chỉ số món của mỗi ô và ô đang chọn là thay đổi.
- */
+/** Adapter lưới 8 ô gợi ý ở màn Khám phá. */
 public class KeywordTileAdapter extends RecyclerView.Adapter<KeywordTileAdapter.TileViewHolder> {
 
     public interface OnTileClickListener {
@@ -83,7 +80,6 @@ public class KeywordTileAdapter extends RecyclerView.Adapter<KeywordTileAdapter.
             binding.textCount.setTextColor(text);
             binding.cardTile.setCardBackgroundColor(background);
 
-            // Ô đang chọn: viền xanh; chưa chọn: viền trùng màu nền (như không có viền)
             boolean selected = tile.key.equals(selectedKey);
             binding.cardTile.setStrokeColor(selected
                     ? ContextCompat.getColor(context, R.color.green_primary) : background);

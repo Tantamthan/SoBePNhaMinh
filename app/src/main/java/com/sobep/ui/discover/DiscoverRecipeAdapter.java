@@ -27,22 +27,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Adapter danh sách món ở màn Khám phá (item_discover_recipe.xml), dùng cho cả 2 tab:
- * ảnh giữ chỗ (bài cộng đồng có ảnh thì hiện ảnh nhỏ thật), tên, "loại · thời gian" (bài cộng đồng thêm "· tên người đăng"),
- * bên phải là nhãn "Đã lưu" / "Của bạn" (bài mình đăng) hoặc nút +.
- */
+/** Adapter danh sách món ở màn Khám phá (dùng cho cả 2 tab). */
 public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAdapter.DiscoverViewHolder> {
 
     public interface OnSampleClickListener {
-        /** Bấm cả thẻ → xem trước món. */
         void onSampleClick(SampleRecipe sample);
 
-        /** Bấm nút + → lưu ngay vào sổ. */
         void onAddClick(SampleRecipe sample);
     }
 
-    // Màu nền + màu icon xoay vòng cho ảnh giữ chỗ (giống thẻ món ở màn chính)
     private static final int[] TINT_COLORS = {
             R.color.dish_tint_1, R.color.dish_tint_2, R.color.dish_tint_3,
             R.color.dish_tint_4, R.color.dish_tint_5, R.color.dish_tint_6
@@ -56,11 +49,9 @@ public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAd
     private List<SampleRecipe> items = new ArrayList<>();
     // Mã món mẫu đã lưu → mã món trong sổ
     private Map<String, Long> saved = new HashMap<>();
-    // uid người đang đăng nhập, để nhận ra bài cộng đồng của chính mình
     @Nullable
     private String currentUid;
-    // Ảnh nhỏ đã giải mã (khoá = CommunityRecipe.photoKey()): cuộn qua lại không phải giải mã lại.
-    // Mỗi ảnh 240 px ≈ 170 KB trong RAM → 60 ảnh ≈ 10 MB, đủ cho 50 bài một lần tải
+    // Ảnh nhỏ đã giải mã: 60 ảnh 240 px ≈ 10 MB RAM
     private final LruCache<String, Bitmap> thumbCache = new LruCache<>(60);
 
     public DiscoverRecipeAdapter(OnSampleClickListener listener) {
@@ -107,7 +98,6 @@ public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAd
         DiscoverViewHolder(ItemDiscoverRecipeBinding binding) {
             super(binding.getRoot());
             this.binding = binding;
-            // Cắt ảnh theo nền bo góc của khung → ảnh thật cũng bo góc như ảnh giữ chỗ
             binding.layoutThumb.setClipToOutline(true);
         }
 
@@ -132,7 +122,7 @@ public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAd
             ViewCompat.setBackgroundTintList(binding.layoutThumb,
                     ColorStateList.valueOf(ContextCompat.getColor(context, TINT_COLORS[index])));
             binding.imageThumb.setColorFilter(ContextCompat.getColor(context, INK_COLORS[index]));
-            // Có ảnh → hiện ảnh; không có → icon bát. ViewHolder được dùng lại nên phải xoá ảnh cũ
+            // ViewHolder được dùng lại nên phải xoá ảnh cũ
             if (photo != null) {
                 binding.imagePhoto.setImageBitmap(photo);
                 binding.imagePhoto.setVisibility(View.VISIBLE);
@@ -143,7 +133,6 @@ public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAd
                 binding.imageThumb.setVisibility(View.VISIBLE);
             }
 
-            // Bài mình đăng → nhãn "Của bạn"; đã lưu → nhãn "Đã lưu"; chưa lưu → nút +
             boolean isSaved = saved.containsKey(sample.id);
             boolean showBadge = isMine || isSaved;
             binding.textSaved.setText(isMine ? R.string.badge_mine : R.string.badge_saved);
@@ -152,16 +141,12 @@ public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAd
 
             binding.cardRecipe.setOnClickListener(v -> listener.onSampleClick(sample));
             binding.imageAdd.setOnClickListener(v -> listener.onAddClick(sample));
-            // Nút + bấm được nên cần mô tả cho trình đọc màn hình
             binding.imageAdd.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             binding.imageAdd.setContentDescription(context.getString(R.string.action_save_to_book));
         }
     }
 
-    /**
-     * Ảnh nhỏ của bài (byte JPEG ~10 KB → Bitmap). Giải mã ảnh 240 px chỉ mất khoảng 1 ms nên làm ngay
-     * trên main thread, kết quả giữ trong thumbCache. Bài không có ảnh / ảnh hỏng → null.
-     */
+    /** Giải mã ảnh nhỏ (~1 ms) ngay trên main thread, giữ trong thumbCache. Không có / hỏng → null. */
     @Nullable
     Bitmap thumbOf(CommunityRecipe post) {
         if (!post.hasPhoto()) {
@@ -178,7 +163,6 @@ public class DiscoverRecipeAdapter extends RecyclerView.Adapter<DiscoverRecipeAd
         return cached;
     }
 
-    /** Tên người đăng; bài thiếu tên thì ghi "Người dùng Sổ Bếp". Activity dùng chung cho bảng xem trước. */
     static String authorOf(Context context, CommunityRecipe post) {
         return post.authorName == null || post.authorName.isEmpty()
                 ? context.getString(R.string.community_unknown_author) : post.authorName;

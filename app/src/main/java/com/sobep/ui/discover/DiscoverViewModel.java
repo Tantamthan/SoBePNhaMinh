@@ -37,18 +37,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 
-/**
- * ViewModel màn Khám phá.
- * - Tab Món mẫu (CN06): đọc món mẫu từ assets, lọc theo từ khoá / ô gợi ý.
- * - Tab Cộng đồng (CN15, chỉ khi đăng nhập): tải bài từ Firestore, lọc theo từ khoá, gỡ bài của mình, báo cáo bài khác.
- * Cả 2 tab dùng chung: biết món nào đã lưu vào sổ (qua cột recipes.sourceSampleId) và lưu món thành món thật.
- */
+/** ViewModel màn Khám phá: tab Món mẫu (CN06) và tab Cộng đồng (CN15). */
 public class DiscoverViewModel extends AndroidViewModel {
 
     public static final int TAB_SAMPLES = 0;
     public static final int TAB_COMMUNITY = 1;
 
-    /** Báo cho Activity khi vừa lưu xong một món (sự kiện một lần). */
     public static final class SavedEvent {
         public final String sampleName;
 
@@ -57,7 +51,6 @@ public class DiscoverViewModel extends AndroidViewModel {
         }
     }
 
-    /** Bước 8d: ảnh lớn đã tải + giải mã cho bảng xem trước; photoKey để Activity biết là ảnh của bài nào. */
     public static final class PreviewPhoto {
         public final String photoKey;
         public final Bitmap bitmap;
@@ -68,54 +61,45 @@ public class DiscoverViewModel extends AndroidViewModel {
         }
     }
 
-    /** Nhận ảnh lớn (byte JPEG) của một bài; null = bài không có ảnh hoặc tải lỗi. */
     private interface PhotoBytesListener {
         void onPhoto(@Nullable byte[] bytes);
     }
 
     private final RecipeRepository repository;
     private final CommunityRepository communityRepository;
-    // Luồng nền riêng để đọc file JSON (không đọc trên main thread)
     private final ExecutorService fileExecutor = Executors.newSingleThreadExecutor();
 
     private final MutableLiveData<List<SampleRecipe>> samples = new MutableLiveData<>();
     private final MutableLiveData<Boolean> loadError = new MutableLiveData<>(false);
     private final MutableLiveData<String> keyword = new MutableLiveData<>("");
-    // Key của ô gợi ý đang chọn; null = không chọn ô nào
+    // null = không chọn ô nào
     private final MutableLiveData<String> selectedTile = new MutableLiveData<>(null);
 
     // ---- Tab Cộng đồng ----
     private final MutableLiveData<Integer> tab = new MutableLiveData<>(TAB_SAMPLES);
-    // Có đăng nhập không (Activity hỏi lại mỗi lần quay về màn này); chưa đăng nhập → ẩn tab Cộng đồng
+    // Chưa đăng nhập → ẩn tab Cộng đồng
     private final MutableLiveData<Boolean> signedIn = new MutableLiveData<>(false);
-    // null = chưa tải lần nào
     private final MutableLiveData<List<SampleRecipe>> communityPosts = new MutableLiveData<>(null);
     private final MutableLiveData<Boolean> communityLoading = new MutableLiveData<>(false);
-    // uid đã tải danh sách Cộng đồng (đổi tài khoản → tải lại)
+    // Đổi tài khoản → tải lại
     private String loadedForUid;
-    // Câu hiện khi tab Cộng đồng trống (mã chuỗi): tải lỗi / mọi bài đã bị ẩn / thật sự chưa có bài
     private final MutableLiveData<Integer> communityEmptyText = new MutableLiveData<>(R.string.community_empty);
-    // Lần tải gần nhất lỗi khi chưa có bài nào để hiện
     private boolean communityLoadFailed;
-    // Số bài trong lần tải gần nhất bị ẩn vì người dùng đã báo cáo (cộng thêm khi báo cáo tiếp)
+    // Số bài bị ẩn vì đã báo cáo
     private int communityHiddenCount;
-    // Câu báo một lần (mã chuỗi): lỗi mạng, đã báo cáo, đã gỡ bài…
     private final MutableLiveData<Integer> message = new MutableLiveData<>(null);
-    // Bước 8d: ảnh lớn của bài đang xem trước
     private final MutableLiveData<PreviewPhoto> previewPhoto = new MutableLiveData<>(null);
-    // Ảnh lớn vừa tải gần nhất (byte JPEG): xem trước rồi bấm "Lưu vào sổ" thì không phải tải lại
+    // Ảnh lớn vừa tải: bấm "Lưu vào sổ" thì không phải tải lại
     private String lastPhotoKey;
     private byte[] lastPhotoBytes;
 
-    // Món sau khi lọc — kết hợp các nguồn: tab, danh sách mẫu / bài cộng đồng, từ khoá, ô đang chọn
     private final MediatorLiveData<List<SampleRecipe>> results = new MediatorLiveData<>();
-    // Số món của từng ô gợi ý (key → số món)
     private final LiveData<Map<String, Integer>> tileCounts;
-    // Món đã lưu: mã món mẫu / "c-" + mã bài → mã món trong sổ
+    // Mã món mẫu / "c-" + mã bài → mã món trong sổ
     private final LiveData<Map<String, Long>> savedSamples;
 
     private final MutableLiveData<SavedEvent> savedEvent = new MutableLiveData<>();
-    // Món đang lưu dở (chưa thấy trong CSDL) → chặn bấm lưu 2 lần thành 2 món trùng
+    // Chặn bấm lưu 2 lần thành 2 món trùng
     private final Set<String> savingIds = new HashSet<>();
 
     public DiscoverViewModel(@NonNull Application application) {
@@ -134,7 +118,6 @@ public class DiscoverViewModel extends AndroidViewModel {
             Map<String, Long> map = new HashMap<>();
             for (SavedSample saved : list) {
                 map.put(saved.sourceSampleId, saved.id);
-                // Đã thấy trong CSDL → không còn "đang lưu"
                 savingIds.remove(saved.sourceSampleId);
             }
             return map;
@@ -148,7 +131,7 @@ public class DiscoverViewModel extends AndroidViewModel {
             try {
                 samples.postValue(SampleRecipeLoader.load(getApplication()));
             } catch (Exception e) {
-                // File hỏng hoặc thiếu → báo lỗi, danh sách trống, app không crash
+                // File hỏng hoặc thiếu → danh sách trống, không crash
                 loadError.postValue(true);
                 samples.postValue(new ArrayList<>());
             }
@@ -211,18 +194,12 @@ public class DiscoverViewModel extends AndroidViewModel {
         message.setValue(null);
     }
 
-    /** uid người đang đăng nhập, để Adapter / bảng xem trước biết bài nào là của mình. */
     @Nullable
     public String getCurrentUid() {
         return communityRepository.getCurrentUid();
     }
 
-    // ---------- Chuyển tab / đăng nhập ----------
-
-    /**
-     * Activity gọi trong onResume: người dùng có thể vừa đăng nhập / đăng xuất ở màn Tài khoản.
-     * Đăng xuất → ẩn tab Cộng đồng, quay về Món mẫu, xoá danh sách bài đã tải.
-     */
+    /** Gọi trong onResume: đăng xuất → ẩn tab Cộng đồng, xoá bài đã tải. */
     public void refreshSignIn() {
         String uid = communityRepository.getCurrentUid();
         signedIn.setValue(uid != null);
@@ -236,7 +213,6 @@ public class DiscoverViewModel extends AndroidViewModel {
                 tab.setValue(TAB_SAMPLES);
             }
         } else if (Integer.valueOf(TAB_COMMUNITY).equals(tab.getValue()) && !uid.equals(loadedForUid)) {
-            // Đang ở tab Cộng đồng mà đổi sang tài khoản khác → tải lại
             loadCommunity();
         }
     }
@@ -249,16 +225,13 @@ public class DiscoverViewModel extends AndroidViewModel {
             return;
         }
         tab.setValue(newTab);
-        // Lần đầu mở tab Cộng đồng (hoặc vừa đổi tài khoản) → tải bài
         String uid = communityRepository.getCurrentUid();
         if (newTab == TAB_COMMUNITY && (communityPosts.getValue() == null || uid == null || !uid.equals(loadedForUid))) {
             loadCommunity();
         }
     }
 
-    // ---------- Tab Cộng đồng ----------
-
-    /** Tải 50 bài mới nhất. Đang tải thì bỏ qua lần bấm tiếp. */
+    /** Đang tải thì bỏ qua lần bấm tiếp. */
     public void loadCommunity() {
         if (Boolean.TRUE.equals(communityLoading.getValue())) {
             return;
@@ -279,7 +252,7 @@ public class DiscoverViewModel extends AndroidViewModel {
             @Override
             public void onError(@NonNull Exception error) {
                 List<SampleRecipe> current = communityPosts.getValue();
-                // Còn danh sách cũ thì vẫn giữ để xem; chỉ khi không có bài nào mới báo "chưa tải được"
+                // Còn danh sách cũ thì giữ để xem
                 if (current == null || current.isEmpty()) {
                     communityLoadFailed = true;
                     updateCommunityEmptyText();
@@ -293,7 +266,6 @@ public class DiscoverViewModel extends AndroidViewModel {
         });
     }
 
-    /** Báo cáo bài của người khác; bài bị ẩn trên máy này ngay. */
     public void reportPost(CommunityRecipe post, String reason) {
         communityHiddenCount++;
         updateCommunityEmptyText();
@@ -306,7 +278,6 @@ public class DiscoverViewModel extends AndroidViewModel {
 
             @Override
             public void onError(@NonNull Exception error) {
-                // Mạng chậm: Firestore vẫn giữ lệnh ghi và tự gửi khi có mạng
                 message.setValue(error instanceof TimeoutException
                         ? R.string.msg_community_reported
                         : FirestoreErrors.messageFor(error, R.string.error_community_unknown));
@@ -314,7 +285,6 @@ public class DiscoverViewModel extends AndroidViewModel {
         });
     }
 
-    /** Gỡ bài của chính mình (Activity hỏi xác nhận trước). */
     public void deletePost(CommunityRecipe post) {
         communityRepository.delete(post, new CommunityRepository.Callback<Void>() {
             @Override
@@ -330,15 +300,11 @@ public class DiscoverViewModel extends AndroidViewModel {
         });
     }
 
-    /** Chọn câu báo trống cho tab Cộng đồng (xem {@link #communityEmptyTextFor}). */
     private void updateCommunityEmptyText() {
         communityEmptyText.setValue(communityEmptyTextFor(communityLoadFailed, communityHiddenCount));
     }
 
-    /**
-     * Tab Cộng đồng trống vì đâu: tải lỗi → mời bấm tải lại; có bài nhưng mình đã báo cáo hết → nói rõ đã ẩn;
-     * còn lại → thật sự chưa có bài, mời đăng bài đầu tiên.
-     */
+    /** Tab Cộng đồng trống vì đâu: tải lỗi / đã ẩn hết vì báo cáo / chưa có bài. */
     static int communityEmptyTextFor(boolean loadFailed, int hiddenCount) {
         if (loadFailed) {
             return R.string.community_empty_load_failed;
@@ -363,16 +329,11 @@ public class DiscoverViewModel extends AndroidViewModel {
         communityPosts.setValue(updated);
     }
 
-    // ---------- Ảnh bài cộng đồng (bước 8d) ----------
-
     public LiveData<PreviewPhoto> getPreviewPhoto() {
         return previewPhoto;
     }
 
-    /**
-     * Mở bảng xem trước bài có ảnh → tải ảnh lớn (photo/main), giải mã ở luồng nền rồi báo Activity.
-     * Trong lúc chờ, Activity hiện tạm ảnh nhỏ. Tải lỗi thì giữ ảnh nhỏ, không báo lỗi.
-     */
+    /** Tải ảnh lớn cho bảng xem trước; lỗi thì giữ ảnh nhỏ, không báo. */
     public void loadPreviewPhoto(CommunityRecipe post) {
         if (!post.hasPhoto()) {
             return;
@@ -394,7 +355,7 @@ public class DiscoverViewModel extends AndroidViewModel {
         });
     }
 
-    /** Lấy byte ảnh lớn: dùng lại ảnh vừa tải nếu đúng bài đó, không thì hỏi Firestore. Gọi listener trên main thread. */
+    /** Dùng lại ảnh vừa tải nếu đúng bài đó, không thì hỏi Firestore. */
     private void fetchPhoto(CommunityRecipe post, PhotoBytesListener listener) {
         String key = post.photoKey();
         if (key.equals(lastPhotoKey) && lastPhotoBytes != null) {
@@ -418,16 +379,14 @@ public class DiscoverViewModel extends AndroidViewModel {
         });
     }
 
-    /** Chạy việc nặng (giải mã ảnh, ghi file) ở luồng nền; ViewModel đã huỷ thì bỏ qua. */
     private void runInBackground(Runnable task) {
         try {
             fileExecutor.execute(task);
         } catch (RejectedExecutionException e) {
-            // onCleared đã tắt luồng nền (người dùng rời màn Khám phá) → không cần làm nữa
+            // ViewModel đã huỷ → bỏ qua
         }
     }
 
-    /** Lệnh ghi hết giờ chờ = mạng chậm / mất mạng; Firestore sẽ tự gửi khi có mạng lại. */
     @StringRes
     private static int errorMessageForWrite(Exception error) {
         if (error instanceof TimeoutException) {
@@ -436,8 +395,6 @@ public class DiscoverViewModel extends AndroidViewModel {
         return FirestoreErrors.messageFor(error, R.string.error_community_unknown);
     }
 
-    // ---------- Lọc ----------
-
     public void setKeyword(String text) {
         String value = text == null ? "" : text.trim();
         if (!value.equals(keyword.getValue())) {
@@ -445,17 +402,15 @@ public class DiscoverViewModel extends AndroidViewModel {
         }
     }
 
-    /** Bấm ô gợi ý: chọn ô đó; bấm lại ô đang chọn thì bỏ chọn (hiện tất cả). */
+    /** Bấm lại ô đang chọn thì bỏ chọn. */
     public void toggleTile(String key) {
         selectedTile.setValue(key.equals(selectedTile.getValue()) ? null : key);
     }
 
-    /** Tab Cộng đồng không có ô gợi ý (bài đăng không có nhãn) → chỉ lọc theo từ khoá. */
     private void filter() {
         boolean community = Integer.valueOf(TAB_COMMUNITY).equals(tab.getValue());
         List<SampleRecipe> all = community ? communityPosts.getValue() : samples.getValue();
         if (all == null) {
-            // Chưa đọc xong; tab Cộng đồng chưa tải thì hiện danh sách trống
             if (community) {
                 results.setValue(new ArrayList<>());
             }
@@ -476,7 +431,6 @@ public class DiscoverViewModel extends AndroidViewModel {
         results.setValue(filtered);
     }
 
-    /** Khớp tên món hoặc tên một nguyên liệu, không phân biệt hoa thường và dấu. */
     private static boolean matchesKeyword(SampleRecipe recipe, String query) {
         if (VietnameseText.normalize(recipe.name).contains(query)) {
             return true;
@@ -503,26 +457,18 @@ public class DiscoverViewModel extends AndroidViewModel {
         return counts;
     }
 
-    // ---------- Lưu vào sổ ----------
-
     public boolean isSaved(SampleRecipe sample) {
         Map<String, Long> saved = savedSamples.getValue();
         return saved != null && saved.containsKey(sample.id);
     }
 
-    /** Mã món trong sổ của món đã lưu; null nếu chưa lưu. */
     @Nullable
     public Long getSavedRecipeId(SampleRecipe sample) {
         Map<String, Long> saved = savedSamples.getValue();
         return saved == null ? null : saved.get(sample.id);
     }
 
-    /**
-     * CN06 / CN15: chép món mẫu hoặc bài cộng đồng vào bảng recipes (kèm nguyên liệu, các bước),
-     * ghi sourceSampleId (món mẫu: "m01"; bài cộng đồng: "c-" + mã bài).
-     * Bước 8d: bài có ảnh → tải ảnh lớn, ghi thành file trong recipe_photos rồi gắn vào món (recipes.imagePath).
-     * Tải ảnh lỗi (mất mạng…) → vẫn lưu món, chỉ không có ảnh.
-     */
+    /** CN06 / CN15: chép món mẫu / bài cộng đồng vào sổ (kèm ảnh nếu có; tải ảnh lỗi vẫn lưu món). */
     public void saveToBook(SampleRecipe sample) {
         if (isSaved(sample) || savingIds.contains(sample.id)) {
             return;
@@ -541,7 +487,7 @@ public class DiscoverViewModel extends AndroidViewModel {
 
     private void insertRecipe(SampleRecipe sample, Recipe recipe) {
         repository.saveRecipe(recipe, sample.copyIngredients(), sample.copySteps(),
-                // Gọi ở luồng nền → postValue
+                // Luồng nền → postValue
                 recipeId -> savedEvent.postValue(new SavedEvent(sample.name)));
     }
 

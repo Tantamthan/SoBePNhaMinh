@@ -18,19 +18,12 @@ import com.sobep.util.IntentKeys;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Màn 8 · Danh sách đi chợ (CN11, CN12), chia theo từng ngày nấu trong tuần.
- * - Mở màn → tự lấy nguyên liệu theo thực đơn tuần (gợi ý mua gì cho món nào, ngày nào), giữ dấu đã mua.
- * - MealPlan mở kèm Thứ Hai của tuần đang xem (EXTRA_WEEK_START); mở từ màn chính → tuần này.
- * - Bấm ô tích → đã mua (gạch ngang, vẫn ở trong ngày đó); tự gõ thêm → nhóm "Tự thêm".
- * - Chia sẻ danh sách còn cần mua theo từng ngày bằng Intent ngầm định ACTION_SEND.
- */
+/** Màn 8 · Danh sách đi chợ (CN11, CN12), chia theo từng ngày nấu trong tuần. */
 public class ShoppingListActivity extends BaseActivity {
 
     private ActivityShoppingListBinding binding;
     private ShoppingListViewModel viewModel;
     private ShoppingDayAdapter dayAdapter;
-    // Các nhóm hiện tại, dùng khi chia sẻ
     private List<ShoppingDay> currentDays = new ArrayList<>();
 
     @Override
@@ -40,7 +33,7 @@ public class ShoppingListActivity extends BaseActivity {
         setContentView(binding.getRoot());
         applySystemBarInsets(binding.getRoot());
 
-        // Nhận Thứ Hai của tuần mà MealPlan gửi sang; không có (mở từ màn chính) → tuần này
+        // Không có (mở từ màn chính) → tuần này
         String weekStart = getIntent().getStringExtra(IntentKeys.EXTRA_WEEK_START);
         if (TextUtils.isEmpty(weekStart)) {
             weekStart = DateUtils.toDateKey(DateUtils.getMondayOfWeek(0));
@@ -51,7 +44,6 @@ public class ShoppingListActivity extends BaseActivity {
         viewModel = new ViewModelProvider(this).get(ShoppingListViewModel.class);
         viewModel.start(weekStart);
 
-        // LinearLayoutManager đã khai báo trong activity_shopping_list.xml
         dayAdapter = new ShoppingDayAdapter(viewModel::toggleBought);
         binding.recyclerDays.setAdapter(dayAdapter);
 
@@ -78,7 +70,6 @@ public class ShoppingListActivity extends BaseActivity {
         dayAdapter.setItems(currentDays);
         binding.textEmpty.setVisibility(currentDays.isEmpty() ? View.VISIBLE : View.GONE);
 
-        // Tiến độ cả tuần + nút xoá chỉ bật khi có dòng tự thêm đã mua
         int total = 0;
         int bought = 0;
         boolean hasBoughtManual = false;
@@ -101,10 +92,7 @@ public class ShoppingListActivity extends BaseActivity {
         }
     }
 
-    /**
-     * Intent ngầm định: gửi các thứ CÒN CẦN MUA (chưa tích), chia theo ngày, cho app khác (Zalo, tin nhắn…).
-     * Vd: "Thứ Năm 29/10:\n- Cà chua 2 quả\n- Trứng gà 2 quả".
-     */
+    /** Intent ngầm định: chia sẻ các thứ còn cần mua, chia theo ngày. */
     private void shareList() {
         StringBuilder text = new StringBuilder();
         text.append(binding.textSource.getText()).append('\n').append(getString(R.string.shopping_share_header));
@@ -137,7 +125,6 @@ public class ShoppingListActivity extends BaseActivity {
         startActivity(Intent.createChooser(sendIntent, getString(R.string.share_chooser_title)));
     }
 
-    /** "Thứ Năm 29/10:" hoặc "Tự thêm:" khi chia sẻ. */
     private String dayTitle(ShoppingDay day) {
         if (day.isManualGroup() || day.date == null) {
             return getString(R.string.shopping_manual_group) + ":";

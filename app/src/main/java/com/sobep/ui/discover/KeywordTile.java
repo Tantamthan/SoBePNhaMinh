@@ -10,17 +10,13 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Một ô gợi ý ở màn Khám phá (Gà, Trứng, Thịt heo…): tên, màu nền / màu chữ, và cách lọc món mẫu.
- * Ô "Nấu nhanh" lọc theo thời gian nấu; các ô còn lại lọc theo nhãn (tags) trong mon_mau.json.
- */
+/** Một ô gợi ý ở màn Khám phá; "Nấu nhanh" lọc theo thời gian, các ô khác lọc theo tags. */
 public final class KeywordTile {
 
     public static final String KEY_QUICK = "nhanh";
-    // Ô "Nấu nhanh ≤ 15 phút"
     public static final int QUICK_MAX_MINUTES = 15;
 
-    /** 8 ô gợi ý, đúng thứ tự hiển thị trong lưới 2 cột. */
+    /** 8 ô, đúng thứ tự hiển thị. */
     public static final List<KeywordTile> ALL = Collections.unmodifiableList(Arrays.asList(
             new KeywordTile("ga", R.string.keyword_chicken, R.color.tile_chicken_bg, R.color.tile_chicken_fg),
             new KeywordTile("trung", R.string.keyword_egg, R.color.tile_egg_bg, R.color.tile_egg_fg),
@@ -46,7 +42,6 @@ public final class KeywordTile {
         this.textColor = textColor;
     }
 
-    /** Món mẫu có thuộc ô này không. */
     public boolean matches(SampleRecipe recipe) {
         if (KEY_QUICK.equals(key)) {
             return recipe.cookTimeMinutes <= QUICK_MAX_MINUTES;
@@ -54,7 +49,6 @@ public final class KeywordTile {
         return recipe.tags.contains(key);
     }
 
-    /** Tìm ô theo key; null nếu không có. */
     public static KeywordTile find(String key) {
         for (KeywordTile tile : ALL) {
             if (tile.key.equals(key)) {

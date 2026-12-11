@@ -16,18 +16,13 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.sobep.R;
 
-/**
- * Lớp cha của mọi Activity trong app. Gom các việc lặp lại ở màn hình nào cũng cần:
- * - Bật chế độ tràn viền (edge-to-edge) và chừa chỗ cho thanh trạng thái / thanh điều hướng / bàn phím.
- * - Hàm hiện thông báo ngắn (Toast).
- */
+/** Lớp cha của mọi Activity: bật edge-to-edge, chừa chỗ cho thanh hệ thống, hiện Toast. */
 public abstract class BaseActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (hasDarkBackground()) {
-            // Nền tối (vd Splash màu xanh) → icon trên thanh hệ thống màu trắng
             EdgeToEdge.enable(this,
                     SystemBarStyle.dark(Color.TRANSPARENT),
                     SystemBarStyle.dark(Color.TRANSPARENT));
@@ -36,15 +31,11 @@ public abstract class BaseActivity extends AppCompatActivity {
         }
     }
 
-    /** Màn hình có nền tối thì ghi đè trả về true. */
     protected boolean hasDarkBackground() {
         return false;
     }
 
-    /**
-     * Thêm khoảng đệm cho view gốc bằng đúng kích thước thanh hệ thống (và bàn phím khi đang mở),
-     * để nội dung không bị che. Gọi ngay sau setContentView.
-     */
+    /** Thêm khoảng đệm bằng thanh hệ thống (và bàn phím). Gọi ngay sau setContentView. */
     protected void applySystemBarInsets(View root) {
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, windowInsets) -> {
             Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -59,12 +50,10 @@ public abstract class BaseActivity extends AppCompatActivity {
         Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show();
     }
 
-    /** Hiện Toast với chuỗi đã ghép số liệu, vd getString(R.string.msg_scan_filled, 4, 3). */
     protected void showToast(CharSequence message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    /** Dùng cho các nút có trên giao diện nhưng tính năng chưa làm. */
     protected void showComingSoon() {
         showToast(R.string.msg_coming_soon);
     }

@@ -20,19 +20,12 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 
-/**
- * Màn 7 · Thực đơn tuần (CN10): 7 thẻ ngày, mỗi ngày có các bữa Sáng / Trưa / Tối.
- * - Bấm + trên thẻ ngày → chọn món trong sổ → chọn bữa → thêm vào thực đơn.
- * - Bấm một bữa → mở Chi tiết món (Intent tường minh); nhấn giữ → bỏ món khỏi thực đơn.
- * - Nút giỏ hàng → mở ShoppingList kèm ngày Thứ Hai của tuần đang xem; màn Đi chợ tự lấy nguyên liệu
- *   theo thực đơn tuần đó, chia theo từng ngày (CN11).
- */
+/** Màn 7 · Thực đơn tuần (CN10): 7 thẻ ngày, mỗi ngày các bữa Sáng / Trưa / Tối. */
 public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnDayActionListener {
 
     private ActivityMealPlanBinding binding;
     private MealPlanViewModel viewModel;
     private DayPlanAdapter dayAdapter;
-    // Món trong sổ (để chọn khi thêm vào thực đơn)
     private List<Recipe> recipes = new ArrayList<>();
 
     @Override
@@ -42,10 +35,9 @@ public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnD
         setContentView(binding.getRoot());
         applySystemBarInsets(binding.getRoot());
 
-        // Tuần đang xem nằm trong ViewModel → xoay màn hình không mất, không cần onSaveInstanceState
+        // Tuần đang xem nằm trong ViewModel → xoay màn hình không mất
         viewModel = new ViewModelProvider(this).get(MealPlanViewModel.class);
 
-        // LinearLayoutManager đã khai báo trong activity_meal_plan.xml
         dayAdapter = new DayPlanAdapter(this);
         binding.recyclerDays.setAdapter(dayAdapter);
 
@@ -79,8 +71,6 @@ public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnD
         }
     }
 
-    // ---------- Thêm món: chọn món → chọn bữa ----------
-
     @Override
     public void onAddMealClick(DayPlan day) {
         if (recipes.isEmpty()) {
@@ -99,7 +89,7 @@ public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnD
                 .show();
     }
 
-    /** Hộp thoại thứ hai: chọn Sáng / Trưa / Tối. Vị trí trong meal_names trùng với MealPlan.MEAL_*. */
+    /** Vị trí trong meal_names trùng với MealPlan.MEAL_*. */
     private void pickMealType(DayPlan day, Recipe recipe) {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.format_pick_meal_title, recipe.name))
@@ -108,9 +98,6 @@ public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnD
                 .show();
     }
 
-    // ---------- Bấm vào một bữa ----------
-
-    /** Intent tường minh: mở Chi tiết món của bữa đó. */
     @Override
     public void onMealClick(MealPlanWithRecipe meal) {
         Intent intent = new Intent(this, RecipeDetailActivity.class);
@@ -118,7 +105,6 @@ public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnD
         startActivity(intent);
     }
 
-    /** Nhấn giữ → hỏi bỏ món khỏi thực đơn (món vẫn còn trong sổ). */
     @Override
     public void onMealLongClick(MealPlanWithRecipe meal) {
         String mealName = getString(MealEntryAdapter.mealNameRes(meal.mealPlan.mealType));
@@ -130,12 +116,7 @@ public class MealPlanActivity extends BaseActivity implements DayPlanAdapter.OnD
                 .show();
     }
 
-    // ---------- Đi chợ ----------
-
-    /**
-     * Intent tường minh + putExtra: gửi ngày Thứ Hai ("yyyy-MM-dd") của tuần đang xem sang màn Đi chợ.
-     * Màn Đi chợ dựa vào đó lấy nguyên liệu theo đúng tuần này (xem tuần sau thì đi chợ cho tuần sau).
-     */
+    /** Gửi Thứ Hai của tuần đang xem sang màn Đi chợ. */
     private void openShoppingList() {
         Intent intent = new Intent(this, ShoppingListActivity.class);
         intent.putExtra(IntentKeys.EXTRA_WEEK_START, DateUtils.toDateKey(viewModel.getMonday()));

@@ -38,27 +38,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * CN14: đồng bộ món ăn giữa Room (trong máy) và Cloud Firestore (trên mây), theo uid người đang đăng nhập.
- *
- * Dữ liệu trên Firestore: users/{uid}/recipes/{cloudId}, mỗi món một document,
- * nguyên liệu và các bước lưu thành 2 mảng ngay trong document (đọc 1 món = 1 lượt đọc, đỡ tốn hạn mức miễn phí).
- *
- * Ảnh món (14/11/2026): không dùng Firebase Storage (cần gói trả phí) mà làm giống ảnh Cộng đồng (bước 8d):
- * nén JPEG ≤ 300 KB (CloudPhoto) để ở document riêng users/{uid}/recipes/{cloudId}/photo/main { data: Blob }.
- * Document món có thêm field photoId = tên file ảnh (null = không có ảnh). Máy tải ảnh về lưu đúng tên đó,
- * nên hai máy cùng photoId là cùng ảnh → sửa chữ / bấm yêu thích không phải gửi hay tải lại ảnh (SyncMerge.decidePhoto).
- * Ảnh luôn được ghi TRƯỚC document món: document đã ghi photoId thì chắc chắn ảnh đã có trên mây.
- *
- * Xoá món: không xoá hẳn document mà ghi "bia mộ" { deleted: true, updatedAt } → máy khác đồng bộ sẽ biết món đã
- * bị xoá (nếu xoá hẳn, máy khác còn món đó sẽ gửi lên lại, món "sống lại").
- *
- * Chạy trên databaseWriteExecutor (luồng nền) nên được phép chờ Firestore bằng Tasks.await.
+ * CN14: đồng bộ món giữa Room và Firestore (users/{uid}/recipes/{cloudId}).
+ * Xoá món thì ghi "bia mộ" { deleted: true } để máy khác cũng xoá. Ảnh lưu ở photo/main, ghi TRƯỚC document món.
+ * Chạy ở luồng nền nên được chờ Firestore bằng Tasks.await.
  */
 public class SyncRepository {
 
     private static final String TAG = "SyncRepository";
 
-    // Tên collection / field trên Firestore
     private static final String COLLECTION_USERS = "users";
     private static final String COLLECTION_RECIPES = "recipes";
     private static final String F_NAME = "name";
@@ -78,21 +65,19 @@ public class SyncRepository {
     private static final String F_QUANTITY = "quantity";
     private static final String F_CONTENT = "content";
     private static final String F_TIMER = "timerMinutes";
-    // Ảnh món: field photoId trong document món + document con photo/main { data: Blob }
     private static final String F_PHOTO_ID = "photoId";
     private static final String COLLECTION_PHOTO = "photo";
     private static final String DOC_PHOTO_MAIN = "main";
     private static final String F_PHOTO_DATA = "data";
 
-    // Chờ máy chủ tối đa 30 giây; quá thì coi như mất mạng (Firestore không tự báo lỗi khi mất mạng lúc ghi)
+    // Firestore không tự báo lỗi khi mất mạng lúc ghi → tự đặt giờ chờ
     private static final long TIMEOUT_SECONDS = 30;
-    // Một WriteBatch của Firestore tối đa 500 thao tác; chia nhỏ hơn cho chắc
+    // WriteBatch tối đa 500 thao tác
     private static final int BATCH_LIMIT = 400;
 
     private static final String PREFS = "sync";
     private static final String KEY_LAST_SYNC = "lastSyncAt_";
 
-    /** Số món đã xử lý trong một lần đồng bộ, để báo cho người dùng. */
     public static class SyncResult {
         public int uploaded;
         public int downloaded;
@@ -103,7 +88,7 @@ public class SyncRepository {
         }
     }
 
-    /** Kết quả đồng bộ. Lưu ý: được gọi ở LUỒNG NỀN, ViewModel phải dùng postValue. */
+    /** Gọi ở LUỒNG NỀN, ViewModel phải dùng postValue. */
     public interface SyncCallback {
         void onSuccess(@NonNull SyncResult result);
 
@@ -126,13 +111,12 @@ public class SyncRepository {
         prefs = application.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** Thời điểm đồng bộ thành công gần nhất của tài khoản đang đăng nhập; 0 = chưa từng. */
+    /** 0 = chưa từng đồng bộ. */
     public long getLastSyncAt() {
         FirebaseUser user = auth.getCurrentUser();
         return user == null ? 0 : prefs.getLong(KEY_LAST_SYNC + user.getUid(), 0);
     }
 
-    /** Bấm "Đồng bộ ngay": gộp 2 chiều máy ↔ mây. */
     public void syncNow(@NonNull SyncCallback callback) {
         FirebaseUser user = auth.getCurrentUser();
         if (user == null) {
@@ -152,11 +136,7 @@ public class SyncRepository {
         });
     }
 
-    /**
-     * Xoá món trong máy → ghi bia mộ lên mây (nếu đang đăng nhập).
-     * Không chờ kết quả: mất mạng thì Firestore tự giữ lệnh ghi trong máy và gửi khi có mạng lại.
-     * Chưa đăng nhập thì bỏ qua (giới hạn đã biết: món có thể được tải lại từ mây ở lần đồng bộ sau).
-     */
+    /** Ghi bia mộ lên mây (nếu đang đăng nhập); không chờ, mất mạng thì Firestore tự gửi sau. */
     public void markDeleted(@Nullable String cloudId) {
         FirebaseUser user = auth.getCurrentUser();
         if (user == null || cloudId == null) {
@@ -165,7 +145,6 @@ public class SyncRepository {
         Map<String, Object> tombstone = new HashMap<>();
         tombstone.put(F_DELETED, true);
         tombstone.put(F_UPDATED_AT, System.currentTimeMillis());
-        // Bia mộ + xoá ảnh trên mây chung một WriteBatch (món đã xoá thì không giữ ảnh tốn chỗ)
         WriteBatch batch = firestore.batch();
         batch.set(recipesOf(user.getUid()).document(cloudId), tombstone);
         batch.delete(photoOf(user.getUid(), cloudId));
@@ -173,12 +152,9 @@ public class SyncRepository {
                 .addOnFailureListener(e -> Log.w(TAG, "Không ghi được bia mộ cho " + cloudId, e));
     }
 
-    // ---------- Gộp máy ↔ mây ----------
-
     private SyncResult runSync(String uid) throws Exception {
         CollectionReference recipes = recipesOf(uid);
-        // Source.SERVER: bắt buộc hỏi máy chủ. Mất mạng thì báo lỗi luôn,
-        // thay vì đọc bộ nhớ đệm (có thể cũ / trống) rồi gộp sai
+        // Bắt buộc hỏi máy chủ: đọc bộ nhớ đệm có thể cũ → gộp sai
         QuerySnapshot snapshot = Tasks.await(recipes.get(Source.SERVER), TIMEOUT_SECONDS, TimeUnit.SECONDS);
         Map<String, DocumentSnapshot> remoteById = new HashMap<>();
         for (DocumentSnapshot doc : snapshot.getDocuments()) {
@@ -186,15 +162,12 @@ public class SyncRepository {
         }
 
         SyncResult result = new SyncResult();
-        // Các document cần gửi lên: cloudId → dữ liệu. Gửi gộp ở cuối bằng WriteBatch
         Map<String, Map<String, Object>> uploads = new HashMap<>();
-        // Ảnh trên mây cần xoá (món đã bỏ ảnh ở máy này) – xoá chung batch với document món
         List<String> photoDeletes = new ArrayList<>();
 
-        // 1. Duyệt từng món trong máy, so với bản trên mây cùng cloudId
+        // 1. Duyệt từng món trong máy, so với bản trên mây
         for (Recipe local : recipeDao.getAllNow()) {
             if (local.cloudId == null) {
-                // Không xảy ra sau MIGRATION_2_3, phòng hờ
                 local.cloudId = Recipe.newCloudId(local.sourceSampleId);
                 recipeDao.updateRecipe(local);
             }
@@ -208,7 +181,7 @@ public class SyncRepository {
             SyncMerge.Action action = SyncMerge.decide(local.updatedAt, remoteUpdatedAt, remoteDeleted);
             if (action == SyncMerge.Action.NONE && remote != null && !remoteDeleted
                     && !remoteHasPhotoField && localPhotoId != null) {
-                // Món đã đồng bộ từ trước khi có đồng bộ ảnh (trên mây chưa có photoId) → gửi lên lại kèm ảnh
+                // Trên mây chưa có photoId → gửi lên lại kèm ảnh
                 action = SyncMerge.Action.UPLOAD;
             }
 
@@ -223,7 +196,6 @@ public class SyncRepository {
                 fromCloud.id = local.id;
                 fromCloud.imagePath = photoForDownload(uid, remote, local.imagePath, localPhotoId);
                 recipeDao.replaceSyncedRecipe(fromCloud, toIngredients(remote), toSteps(remote));
-                // Ảnh đã đổi / bị bỏ → xoá file ảnh cũ trong máy (sau khi CSDL đã ghi xong)
                 if (local.imagePath != null && !local.imagePath.equals(fromCloud.imagePath)) {
                     ImageStorage.deleteRecipePhoto(local.imagePath);
                 }
@@ -235,7 +207,7 @@ public class SyncRepository {
             }
         }
 
-        // 2. Còn lại: món chỉ có trên mây (vd thêm ở máy khác) → tải về (kèm ảnh nếu có), trừ bia mộ
+        // 2. Món chỉ có trên mây → tải về (trừ bia mộ)
         for (DocumentSnapshot remote : remoteById.values()) {
             boolean remoteDeleted = Boolean.TRUE.equals(remote.getBoolean(F_DELETED));
             if (SyncMerge.decide(null, remote.getLong(F_UPDATED_AT), remoteDeleted) == SyncMerge.Action.DOWNLOAD) {
@@ -246,7 +218,7 @@ public class SyncRepository {
             }
         }
 
-        // 3. Gửi các món cần gửi lên (+ xoá ảnh cũ trên mây), mỗi batch tối đa BATCH_LIMIT thao tác
+        // 3. Gửi các món cần gửi lên, mỗi batch tối đa BATCH_LIMIT thao tác
         WriteBatch batch = firestore.batch();
         int count = 0;
         for (Map.Entry<String, Map<String, Object>> entry : uploads.entrySet()) {
@@ -273,9 +245,6 @@ public class SyncRepository {
         return result;
     }
 
-    // ---------- Ảnh món ----------
-
-    /** Mã ảnh của món trong máy (tên file); không có ảnh hoặc file đã mất → null. */
     @Nullable
     private static String localPhotoIdOf(Recipe recipe) {
         if (recipe.imagePath == null || !new File(recipe.imagePath).exists()) {
@@ -284,12 +253,7 @@ public class SyncRepository {
         return CloudPhoto.photoIdOf(recipe.imagePath);
     }
 
-    /**
-     * Gửi món lên: ghi field photoId vào document món, và nếu trên mây chưa có đúng ảnh này thì nén rồi ghi
-     * photo/main NGAY (trước document món – xem chú thích đầu lớp). Ghi từng ảnh một, không gom vào batch,
-     * vì mỗi ảnh tới 300 KB (một lần ghi của Firestore tối đa 10 MB).
-     * Món không có ảnh mà trên mây còn ảnh cũ → đưa vào danh sách xoá.
-     */
+    /** Ghi photoId; trên mây chưa có ảnh này thì nén rồi ghi photo/main trước document món. */
     private void putPhoto(String uid, Recipe local, @Nullable String localPhotoId, @Nullable String remotePhotoId,
                           Map<String, Object> doc, List<String> photoDeletes) throws Exception {
         if (localPhotoId == null) {
@@ -303,7 +267,6 @@ public class SyncRepository {
             byte[] bytes = ImageStorage.compressForUpload(application, local.imagePath,
                     CloudPhoto.PHOTO_MAX_SIZE, CloudPhoto.PHOTO_QUALITY, CloudPhoto.PHOTO_MAX_BYTES);
             if (bytes == null) {
-                // Nén lỗi (hiếm): không ghi field photoId → máy khác giữ nguyên ảnh của nó
                 Log.w(TAG, "Không nén được ảnh của món " + local.cloudId);
                 return;
             }
@@ -314,10 +277,7 @@ public class SyncRepository {
         doc.put(F_PHOTO_ID, localPhotoId);
     }
 
-    /**
-     * Tải món về: trả về đường dẫn ảnh món sẽ ghi vào CSDL (SyncMerge.decidePhoto quyết định giữ / tải / bỏ).
-     * Tải ảnh lỗi mạng → ném lỗi, cả lần đồng bộ báo lỗi (lần sau làm lại). Trên mây thiếu ảnh → giữ ảnh cũ.
-     */
+    /** Trả về đường dẫn ảnh sẽ ghi vào CSDL (giữ / tải / bỏ theo SyncMerge.decidePhoto). */
     @Nullable
     private String photoForDownload(String uid, DocumentSnapshot remote, @Nullable String currentPath,
                                     @Nullable String localPhotoId) throws Exception {
@@ -343,12 +303,11 @@ public class SyncRepository {
         return firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_RECIPES);
     }
 
-    /** users/{uid}/recipes/{cloudId}/photo/main – nơi để ảnh của món. */
     private DocumentReference photoOf(String uid, String cloudId) {
         return recipesOf(uid).document(cloudId).collection(COLLECTION_PHOTO).document(DOC_PHOTO_MAIN);
     }
 
-    /** Tasks.await bọc lỗi thật trong ExecutionException → lấy lỗi gốc để ViewModel đổi thành câu báo. */
+    /** Lấy lỗi gốc trong ExecutionException. */
     private static Exception unwrap(Exception e) {
         if (e instanceof ExecutionException && e.getCause() instanceof Exception) {
             return (Exception) e.getCause();
@@ -356,8 +315,7 @@ public class SyncRepository {
         return e;
     }
 
-    // ---------- Chuyển đổi Room ↔ Firestore ----------
-    // Viết tay từng field (không dùng toObject) để thấy rõ trên mây lưu gì, và KHÔNG gửi id / imagePath của máy
+    // ---------- Chuyển đổi Room ↔ Firestore (không gửi id / imagePath của máy) ----------
 
     private static Map<String, Object> toDocument(Recipe recipe, List<Ingredient> ingredients, List<Step> steps) {
         Map<String, Object> doc = new HashMap<>();
@@ -410,7 +368,6 @@ public class SyncRepository {
         return recipe;
     }
 
-    // Thứ tự trong mảng = thứ tự hiển thị; DAO tự đánh lại position khi lưu
     private static List<Ingredient> toIngredients(DocumentSnapshot doc) {
         List<Ingredient> result = new ArrayList<>();
         for (Map<?, ?> item : mapList(doc.get(F_INGREDIENTS))) {
@@ -434,7 +391,6 @@ public class SyncRepository {
         return result;
     }
 
-    // Firestore trả mảng dạng List<Object>; chỉ lấy phần tử là Map (bỏ qua dữ liệu hỏng)
     private static List<Map<?, ?>> mapList(@Nullable Object value) {
         List<Map<?, ?>> result = new ArrayList<>();
         if (value instanceof List) {
@@ -455,7 +411,7 @@ public class SyncRepository {
         return value != null ? value : fallback;
     }
 
-    // Số trên Firestore có thể về dạng Long (2) hoặc Double (2.5) → đọc chung qua Number
+    // Firestore trả số dạng Long hoặc Double → đọc chung qua Number
     private static Number numberOr(@Nullable Object value) {
         return value instanceof Number ? (Number) value : 0;
     }

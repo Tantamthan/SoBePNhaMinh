@@ -13,10 +13,7 @@ import com.sobep.data.local.model.MealPlanWithRecipe;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
-/**
- * Lớp trung gian cho Danh sách đi chợ (CN11, CN12).
- * Đọc trả LiveData; ghi chạy trên databaseWriteExecutor.
- */
+/** Lớp trung gian cho Danh sách đi chợ (CN11, CN12). */
 public class ShoppingRepository {
 
     private final ShoppingItemDao shoppingItemDao;
@@ -30,27 +27,22 @@ public class ShoppingRepository {
         executor = AppDatabase.databaseWriteExecutor;
     }
 
-    /** Mọi dòng, xếp theo ngày; trong mỗi ngày chưa mua lên trước; dòng tự gõ ở cuối. */
     public LiveData<List<ShoppingItem>> getAll() {
         return shoppingItemDao.getAll();
     }
 
-    /** Các món trong thực đơn của tuần, để ghi tiêu đề mỗi ngày ("Tối: Canh trứng cà chua"). */
     public LiveData<List<MealPlanWithRecipe>> getMealsBetween(String startDate, String endDate) {
         return mealPlanDao.getMealsBetween(startDate, endDate);
     }
 
-    /** CN11: lấy nguyên liệu theo thực đơn của tuần (gộp theo từng ngày), giữ dấu đã mua và dòng tự gõ. */
     public void syncWithMealPlan(String startDate, String endDate) {
         executor.execute(() -> shoppingItemDao.syncWithMealPlan(startDate, endDate));
     }
 
-    /** CN12: đánh dấu đã mua / bỏ đánh dấu. */
     public void setBought(long id, boolean bought) {
         executor.execute(() -> shoppingItemDao.setBought(id, bought));
     }
 
-    /** Người dùng tự gõ thêm một thứ cần mua (không có số lượng, không thuộc ngày nào). */
     public void addManualItem(String name) {
         ShoppingItem item = new ShoppingItem();
         item.name = name;
@@ -58,7 +50,6 @@ public class ShoppingRepository {
         executor.execute(() -> shoppingItemDao.insert(item));
     }
 
-    /** Xoá các dòng tự gõ đã mua (dòng theo thực đơn chỉ gạch ngang, không xoá). */
     public void clearBoughtManual() {
         executor.execute(shoppingItemDao::deleteBoughtManual);
     }

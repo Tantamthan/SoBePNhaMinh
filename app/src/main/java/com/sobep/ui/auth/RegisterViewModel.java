@@ -8,10 +8,7 @@ import androidx.lifecycle.MutableLiveData;
 
 import com.sobep.R;
 
-/**
- * ViewModel màn Đăng ký (CN13): kiểm tra email, mật khẩu ≥ 6 ký tự, nhập lại khớp,
- * rồi tạo tài khoản Firebase (tạo xong là đã đăng nhập).
- */
+/** ViewModel màn Đăng ký (CN13). */
 public class RegisterViewModel extends AuthFormViewModel {
 
     private final MutableLiveData<Integer> confirmError = new MutableLiveData<>(0);

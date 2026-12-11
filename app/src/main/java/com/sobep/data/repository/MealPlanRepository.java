@@ -14,11 +14,7 @@ import com.sobep.data.local.model.MealPlanWithRecipe;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
-/**
- * Lớp trung gian cho Thực đơn tuần (CN10).
- * Đọc trả LiveData; ghi chạy trên databaseWriteExecutor (không chạy trên main thread).
- * Danh sách đi chợ tự lấy theo thực đơn khi mở màn Đi chợ (xem ShoppingRepository.syncWithMealPlan).
- */
+/** Lớp trung gian cho Thực đơn tuần (CN10). */
 public class MealPlanRepository {
 
     private final MealPlanDao mealPlanDao;
@@ -32,17 +28,15 @@ public class MealPlanRepository {
         executor = AppDatabase.databaseWriteExecutor;
     }
 
-    /** Các món trong thực đơn từ startDate đến endDate ("yyyy-MM-dd"), kèm tên món. */
     public LiveData<List<MealPlanWithRecipe>> getMealsBetween(String startDate, String endDate) {
         return mealPlanDao.getMealsBetween(startDate, endDate);
     }
 
-    /** Các món trong sổ, để chọn khi thêm vào thực đơn. */
     public LiveData<List<Recipe>> getAllRecipes() {
         return recipeDao.getAll();
     }
 
-    /** Thêm món vào một bữa của một ngày. Món đã có trong bữa đó thì Room bỏ qua (unique index). */
+    /** Món đã có trong bữa đó thì Room bỏ qua. */
     public void addMeal(String date, int mealType, long recipeId) {
         MealPlan mealPlan = new MealPlan();
         mealPlan.date = date;

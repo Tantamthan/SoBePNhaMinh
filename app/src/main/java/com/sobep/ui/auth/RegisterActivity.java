@@ -13,13 +13,7 @@ import com.sobep.databinding.ActivityRegisterBinding;
 import com.sobep.ui.BaseActivity;
 import com.sobep.util.IntentKeys;
 
-/**
- * Màn 11 · Đăng ký (CN13). Mở từ màn Đăng nhập.
- *
- * Intent:
- * - Nhận EXTRA_EMAIL (email đã gõ ở màn Đăng nhập) để điền sẵn, đỡ phải gõ lại.
- * - Tạo tài khoản xong → setResult(RESULT_OK) + EXTRA_EMAIL → màn Đăng nhập đóng theo, về màn chính.
- */
+/** Màn 11 · Đăng ký (CN13); tạo tài khoản xong trả RESULT_OK + EXTRA_EMAIL. */
 public class RegisterActivity extends BaseActivity {
 
     private ActivityRegisterBinding binding;
@@ -34,7 +28,6 @@ public class RegisterActivity extends BaseActivity {
 
         viewModel = new ViewModelProvider(this).get(RegisterViewModel.class);
 
-        // Chỉ điền sẵn lần đầu mở màn; xoay màn hình thì EditText tự giữ chữ người dùng đã sửa
         if (savedInstanceState == null) {
             String email = getIntent().getStringExtra(IntentKeys.EXTRA_EMAIL);
             if (email != null && !email.isEmpty()) {
@@ -93,7 +86,6 @@ public class RegisterActivity extends BaseActivity {
         });
     }
 
-    /** Dòng chữ lỗi dưới ô (giống màn Đăng nhập); 0 = ô hợp lệ → ẩn. */
     private void showFieldError(TextView errorView, Integer res) {
         boolean hasError = res != null && res != 0;
         errorView.setVisibility(hasError ? View.VISIBLE : View.GONE);

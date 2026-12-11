@@ -14,16 +14,7 @@ import java.util.Map;
 
 /**
  * CN15: chuyển qua lại giữa món trong sổ và document bài Cộng đồng trên Firestore.
- * Java thuần (không gọi Firebase) nên kiểm thử được bằng unit test (CommunityMapperTest).
- *
- * Document community_recipes/{postId}:
- * { authorUid, authorName, name, category, cookTimeMinutes, servings, note, postedAt,
- *   ingredients: [ {name, quantity, unit} ], steps: [ {content, timerMinutes} ] }
- * Không gửi link video, yêu thích, mã món trong máy.
  * Danh sách field phải khớp với keys().hasOnly([...]) trong firestore.rules.
- *
- * Bước 8d – ảnh: field tuỳ chọn "thumb" (Blob, ảnh nhỏ ≤ 30 KB) và document con photo/main { data: Blob ≤ 300 KB }.
- * Blob là kiểu của Firebase nên CommunityRepository tự ghi / đọc 2 phần này; lớp này chỉ giữ tên field.
  */
 public final class CommunityMapper {
 
@@ -41,21 +32,17 @@ public final class CommunityMapper {
     public static final String F_UNIT = "unit";
     public static final String F_CONTENT = "content";
     public static final String F_TIMER = "timerMinutes";
-    // Bước 8d: ảnh nhỏ trong document bài; ảnh lớn ở document con photo/main, field "data"
     public static final String F_THUMB = "thumb";
     public static final String F_PHOTO_DATA = "data";
 
-    // Giới hạn giống firestore.rules (máy chủ kiểm tra lại lần nữa)
+    // Giới hạn giống firestore.rules
     public static final int MAX_NAME_LENGTH = 100;
     public static final int MAX_ITEMS = 100;
 
     private CommunityMapper() {
     }
 
-    /**
-     * Mã bài = "{uid}_{cloudId}": mỗi món của mỗi người chỉ có MỘT bài.
-     * Đăng lại cùng món → ghi đè bài cũ (cập nhật), không sinh bài trùng.
-     */
+    /** Mã bài = "{uid}_{cloudId}": đăng lại cùng món thì ghi đè bài cũ, không sinh bài trùng. */
     public static String postIdFor(String uid, String cloudId) {
         return uid + "_" + cloudId;
     }
@@ -100,7 +87,7 @@ public final class CommunityMapper {
         return doc;
     }
 
-    /** Document đọc về → bài Cộng đồng. Field thiếu / sai kiểu thì lấy giá trị mặc định, không crash. */
+    /** Document đọc về → bài Cộng đồng. Field thiếu / sai kiểu thì lấy mặc định. */
     public static CommunityRecipe fromDocument(String postId, @Nullable Map<String, Object> data) {
         Map<String, Object> doc = data != null ? data : new HashMap<>();
         CommunityRecipe post = new CommunityRecipe();
@@ -133,10 +120,7 @@ public final class CommunityMapper {
         return post;
     }
 
-    /**
-     * Tên hiển thị của tác giả: tên tài khoản Google nếu có, không thì phần trước @ của email.
-     * Không bao giờ đưa nguyên email lên cộng đồng.
-     */
+    /** Tên tác giả: tên Google nếu có, không thì phần trước @ của email (không lộ email). */
     public static String authorNameFor(@Nullable String displayName, @Nullable String email) {
         if (displayName != null && !displayName.trim().isEmpty()) {
             return cut(displayName.trim(), MAX_NAME_LENGTH);
@@ -155,7 +139,6 @@ public final class CommunityMapper {
         return value.length() > max ? value.substring(0, max) : value;
     }
 
-    // Firestore trả mảng dạng List<Object>; chỉ lấy phần tử là Map (bỏ qua dữ liệu hỏng)
     private static List<Map<?, ?>> mapList(@Nullable Object value) {
         List<Map<?, ?>> result = new ArrayList<>();
         if (value instanceof List) {
@@ -172,7 +155,7 @@ public final class CommunityMapper {
         return value instanceof String ? (String) value : fallback;
     }
 
-    // Số trên Firestore có thể về dạng Long (2) hoặc Double (2.5) → đọc chung qua Number
+    // Firestore trả số dạng Long hoặc Double → đọc chung qua Number
     private static Number numberOr(@Nullable Object value) {
         return value instanceof Number ? (Number) value : 0;
     }

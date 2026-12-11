@@ -19,22 +19,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * ViewModel màn Đi chợ (CN11, CN12): danh sách nguyên liệu chia theo từng ngày nấu trong tuần.
- * - Mở màn → tự lấy nguyên liệu theo thực đơn tuần (syncWithMealPlan), giữ dấu đã mua và dòng tự gõ.
- * - Ghép shopping_items (nguyên liệu) với meal_plans (món của từng ngày) thành danh sách ShoppingDay.
- */
+/** ViewModel màn Đi chợ (CN11, CN12): ghép shopping_items với meal_plans thành các nhóm theo ngày. */
 public class ShoppingListViewModel extends AndroidViewModel {
 
     private static final int DAYS_IN_WEEK = 7;
 
     private final ShoppingRepository repository;
 
-    // Thứ Hai của tuần đi chợ ("yyyy-MM-dd")
     private final MutableLiveData<String> weekStart = new MutableLiveData<>();
     private final LiveData<List<ShoppingItem>> allItems;
     private final LiveData<List<MealPlanWithRecipe>> meals;
-    // Kết hợp 2 nguồn trên → các nhóm theo ngày
     private final MediatorLiveData<List<ShoppingDay>> days = new MediatorLiveData<>();
     private boolean started;
 
@@ -49,10 +43,7 @@ public class ShoppingListViewModel extends AndroidViewModel {
         days.addSource(meals, list -> buildDays());
     }
 
-    /**
-     * Gọi trong onCreate với Thứ Hai của tuần cần đi chợ.
-     * Lần đầu: cập nhật nguyên liệu theo thực đơn. Xoay màn hình gọi lại thì bỏ qua.
-     */
+    /** Lần đầu: cập nhật nguyên liệu theo thực đơn; xoay màn hình gọi lại thì bỏ qua. */
     public void start(String mondayKey) {
         if (started) {
             return;
@@ -74,10 +65,7 @@ public class ShoppingListViewModel extends AndroidViewModel {
         return weekStart;
     }
 
-    /**
-     * Gom nguyên liệu theo ngày (TreeMap tự sắp ngày tăng dần), gắn các món của ngày đó;
-     * dòng tự gõ (date = null) vào nhóm "Tự thêm" ở cuối.
-     */
+    /** Gom nguyên liệu theo ngày; dòng tự gõ vào nhóm "Tự thêm" ở cuối. */
     private void buildDays() {
         List<ShoppingItem> items = allItems.getValue();
         String start = weekStart.getValue();
@@ -119,14 +107,11 @@ public class ShoppingListViewModel extends AndroidViewModel {
         days.setValue(result);
     }
 
-    // ---------- Thao tác ----------
-
-    /** CN12: bấm ô tích → đổi trạng thái đã mua. */
     public void toggleBought(ShoppingItem item) {
         repository.setBought(item.id, !item.bought);
     }
 
-    /** Thêm thứ cần mua do người dùng tự gõ. @return false nếu ô trống */
+    /** false nếu ô trống. */
     public boolean addItem(String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty()) {

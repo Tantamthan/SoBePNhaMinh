@@ -5,13 +5,9 @@ import androidx.room.Embedded;
 
 import com.sobep.data.local.entity.MealPlan;
 
-/**
- * Kết quả câu JOIN meal_plans với recipes: một món trong thực đơn kèm tên món để hiển thị.
- * Không phải bảng, chỉ là lớp chứa kết quả truy vấn.
- */
+/** Kết quả JOIN meal_plans với recipes: món trong thực đơn kèm tên món. */
 public class MealPlanWithRecipe {
 
-    // Các cột của meal_plans (id, date, mealType, recipeId) được gắn vào đối tượng này
     @Embedded
     @NonNull
     public MealPlan mealPlan = new MealPlan();

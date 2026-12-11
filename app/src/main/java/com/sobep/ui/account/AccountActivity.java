@@ -17,10 +17,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/**
- * Màn 12 · Tài khoản. Mở từ màn chính khi bấm nút Tài khoản mà ĐÃ đăng nhập.
- * Hiện email đang đăng nhập, nút "Đồng bộ ngay" (CN14 – Firestore) và Đăng xuất.
- */
+/** Màn 12 · Tài khoản: email đang đăng nhập, Đồng bộ ngay (CN14), Đăng xuất. */
 public class AccountActivity extends BaseActivity {
 
     private ActivityAccountBinding binding;
@@ -31,7 +28,7 @@ public class AccountActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         viewModel = new ViewModelProvider(this).get(AccountViewModel.class);
 
-        // Phòng trường hợp phiên đăng nhập đã hết (vd tài khoản bị xoá trên Console) → không có gì để hiện
+        // Phiên đăng nhập đã hết → không có gì để hiện
         if (!viewModel.isSignedIn()) {
             finish();
             return;
@@ -53,7 +50,7 @@ public class AccountActivity extends BaseActivity {
         viewModel.isSyncing().observe(this, syncing -> {
             boolean busy = Boolean.TRUE.equals(syncing);
             binding.progressSync.setVisibility(busy ? View.VISIBLE : View.GONE);
-            // Đang đồng bộ thì khoá nút Đồng bộ và Đăng xuất (đăng xuất giữa chừng sẽ bị Firestore từ chối)
+            // Đang đồng bộ thì khoá nút Đồng bộ và Đăng xuất
             binding.buttonSync.setEnabled(!busy);
             binding.buttonSync.setText(busy ? R.string.sync_in_progress : R.string.action_sync_now);
             binding.buttonSignOut.setEnabled(!busy);
@@ -70,7 +67,6 @@ public class AccountActivity extends BaseActivity {
         });
     }
 
-    /** Dòng trạng thái dưới nút: có lỗi thì hiện lỗi (màu cam), không thì hiện kết quả (màu xanh). */
     private void showSyncStatus() {
         Integer error = viewModel.getSyncError().getValue();
         SyncRepository.SyncResult result = viewModel.getSyncResult().getValue();
@@ -89,7 +85,6 @@ public class AccountActivity extends BaseActivity {
         }
     }
 
-    /** Hỏi lại trước khi đăng xuất; nói rõ món trong máy không mất. */
     private void confirmSignOut() {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.dialog_sign_out_title)

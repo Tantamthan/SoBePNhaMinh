@@ -8,17 +8,12 @@ import com.sobep.data.local.entity.Step;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Hai món mẫu chèn vào sổ khi CSDL được tạo lần đầu (gọi từ AppDatabase, chạy ở luồng nền).
- * Giúp màn chính có sẵn món để mở Chi tiết món và Chế độ nấu khi chạy thử.
- */
+/** Hai món mẫu chèn vào sổ khi CSDL được tạo lần đầu. */
 final class SampleData {
 
-    // 1 mili giây sau mốc 01/01/1970: mọi lần sửa thật đều có updatedAt lớn hơn
     private static final long SEED_TIME = 1L;
 
     private SampleData() {
-        // Lớp chỉ chứa hàm tĩnh, không cho tạo đối tượng
     }
 
     static void insertInto(RecipeDao dao) {
@@ -29,7 +24,7 @@ final class SampleData {
     private static void insertCanhChua(RecipeDao dao) {
         Recipe recipe = new Recipe();
         recipe.name = "Canh chua cá lóc";
-        // cloudId cố định: máy nào cũng tạo sẵn món này → đồng bộ không bị 2 bản trùng
+        // cloudId cố định: máy nào cũng có món này → không bị 2 bản trùng khi đồng bộ
         recipe.cloudId = "seed-canh-chua";
         recipe.category = Recipe.CATEGORY_SOUP;
         recipe.cookTimeMinutes = 35;
@@ -83,12 +78,7 @@ final class SampleData {
         insertSeed(dao, recipe, ingredients, steps);
     }
 
-    /**
-     * CN14: món tạo sẵn mang thời điểm "cũ nhất có thể" (SEED_TIME) thay vì thời điểm cài app.
-     * Cài app trên máy mới rồi đồng bộ: bản trên mây (đã sửa, hoặc bia mộ nếu đã xoá) luôn mới hơn → thắng,
-     * món tạo sẵn không ghi đè bản của người dùng và món đã xoá không "sống lại".
-     * Dùng insertSyncedRecipe vì hàm này giữ nguyên createdAt / updatedAt (insertFullRecipe đặt = bây giờ).
-     */
+    /** CN14: món tạo sẵn mang thời điểm cũ nhất để bản trên mây của người dùng luôn thắng. */
     private static void insertSeed(RecipeDao dao, Recipe recipe, List<Ingredient> ingredients, List<Step> steps) {
         recipe.createdAt = SEED_TIME;
         recipe.updatedAt = SEED_TIME;
