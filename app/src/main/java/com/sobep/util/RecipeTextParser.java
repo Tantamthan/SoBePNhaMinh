@@ -12,29 +12,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Tách đoạn chữ quét được (ML Kit) thành các phần của công thức:
- * tên món, thời gian nấu, khẩu phần, danh sách nguyên liệu (số lượng + đơn vị + tên), các bước nấu (+ số phút hẹn giờ).
- *
- * Cách làm: đọc TỪNG DÒNG từ trên xuống, nhớ đang ở phần nào (chưa vào phần nào / Nguyên liệu / Cách làm).
- * - Dòng tiêu đề ("NGUYÊN LIỆU", "Cách làm:"...) → đổi phần.
- * - Dòng "Thời gian: 35 phút - Khẩu phần: 4 người" → lấy số phút, số người.
- * - Dòng có chữ đầu tiên (chưa vào phần nào) → tên món.
- * - Trong phần Nguyên liệu: "500 g cá lóc", "Cà chua: 2 quả", "Hành lá 2 nhánh", "Muối vừa ăn".
- * - Trong phần Cách làm: "1. ...", "Bước 2: ...", "- ..." mở bước mới; dòng bị ngắt giữa câu thì nối vào bước trước.
- *
- * So khớp luôn chạy trên chuỗi KHÔNG DẤU (VietnameseText.fold), nên ML Kit đọc sai dấu ("Khấu phần", "Cách lảm")
- * vẫn nhận ra. fold giữ nguyên độ dài chuỗi → tìm vị trí trên chuỗi không dấu rồi cắt trên chuỗi gốc để giữ dấu.
- *
- * Lớp Java thuần (không dùng Context / View) → kiểm thử được bằng unit test chạy trên máy tính (RecipeTextParserTest).
+ * Tách đoạn chữ quét được (ML Kit) thành tên món, thời gian, khẩu phần, nguyên liệu, các bước nấu.
+ * Đọc từng dòng, nhớ đang ở phần nào; so khớp trên chuỗi không dấu nên ML Kit đọc sai dấu vẫn nhận ra.
  */
 public final class RecipeTextParser {
 
-    /** Kết quả tách. Phần nào không tìm thấy thì để giá trị rỗng / 0. */
     public static final class Result {
         public String name = "";
-        // 0 = không thấy thời gian nấu
         public int cookTimeMinutes;
-        // 0 = không thấy khẩu phần
         public int servings;
         public final List<Ingredient> ingredients = new ArrayList<>();
         public final List<Step> steps = new ArrayList<>();
@@ -42,72 +27,53 @@ public final class RecipeTextParser {
         public final List<String> otherLines = new ArrayList<>();
     }
 
-    /** Phần của công thức đang đọc tới. */
     private enum Section { NONE, INGREDIENTS, STEPS }
 
-    /** Kiểu ký hiệu đầu dòng. */
     private enum Marker { NONE, BULLET, NUMBERED }
 
-    // Từ khoá tiêu đề (viết không dấu, chữ thường)
     private static final String[] INGREDIENT_HEADERS = {"nguyen lieu", "thanh phan", "chuan bi"};
     private static final String[] STEP_HEADERS = {
             "cach lam", "cach nau", "cach che bien", "che bien", "cac buoc", "thuc hien", "huong dan", "so che"};
-    // Dòng bắt đầu bằng các từ này là dòng thông tin (thời gian, khẩu phần), không phải tên món / nguyên liệu
     private static final String[] INFO_PREFIXES = {"thoi gian", "khau phan", "so nguoi", "so phan an", "phan an"};
 
-    // Đơn vị (không dấu). Cụm dài đặt TRƯỚC cụm ngắn: "muong canh" phải được thử trước "muong"
+    // Cụm dài đặt TRƯỚC cụm ngắn: "muong canh" phải thử trước "muong"
     private static final String[] UNITS = {
             "muong canh", "muong ca phe", "muong cafe", "thia canh", "thia ca phe", "thia cafe",
             "muong", "thia", "kilogram", "kg", "gram", "gr", "mg", "g", "lit", "ml", "l",
             "chen", "bat", "coc", "ly", "qua", "trai", "cu", "tep", "nhanh", "bo", "la",
             "mieng", "con", "cay", "goi", "hop", "lon", "khuc", "lat", "tsp", "tbsp"};
 
-    // Số lượng: "1 1/2", "1/2", "500", "1,5" / "1.5"; khoảng "2-3" thì lấy số đầu
     private static final String QTY =
             "(\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?)(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?";
     private static final Pattern LEADING_QTY = Pattern.compile("^" + QTY + "\\s*");
-    // "Hành lá 2 nhánh" → (Hành lá)(2)(nhánh); đơn vị được kiểm tra lại với bảng UNITS
     private static final Pattern TRAILING_QTY =
             Pattern.compile("^(.+?)[\\s:,\\-–]+" + QTY + "\\s*([a-z ]*?)\\s*\\.?$");
     private static final Pattern TO_TASTE =
             Pattern.compile("[\\s,:\\-–]*(?:vua an|tuy thich|tuy y|tuy khau vi)\\s*\\.?$");
 
-    // Ký hiệu đầu dòng
     private static final Pattern BULLET = Pattern.compile("^[-–—•*+·●○▪►]+\\s*");
-    // "1. Làm sạch", "2) ...", "1. 500 g cá" – nhưng KHÔNG nhận "1.5 kg" (số thập phân)
+    // Không nhận "1.5 kg" (số thập phân)
     private static final Pattern NUMBERED = Pattern.compile("^\\d{1,2}\\s*[.)](?:\\s+|(?=\\p{L}))");
-    // "Bước 1:", "B2.", "bước 3 -"
     private static final Pattern STEP_WORD = Pattern.compile("^(?:buoc|b)\\s*\\d{1,2}\\s*[:.)\\-–]?\\s*");
-    // Ký hiệu trước tiêu đề: "I. NGUYÊN LIỆU", "A) Cách làm", "2. Cách làm"
     private static final Pattern HEADER_PREFIX = Pattern.compile("^(?:[ivx]{1,4}|[a-e]|\\d{1,2})\\s*[.)/\\-]\\s*");
-    // "Tên món: Canh chua", "Món: ..."
     private static final Pattern NAME_PREFIX = Pattern.compile("^(?:ten mon(?: an)?|mon an|mon|cong thuc)\\s*:\\s*");
 
-    // Thời gian: "1 giờ 30 phút", "1,5 tiếng", "1h30", "35 phút", "35p", "10-15 phút" (lấy số đầu)
     private static final Pattern HOURS = Pattern.compile(
             "(\\d+(?:[.,]\\d+)?)(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?\\s*(?:gio|tieng|h)(?![a-z])"
                     + "(?:\\s*(\\d{1,2})(?!\\d)(?!\\s*(?:phut|p)(?![a-z])))?");
     private static final Pattern MINUTES = Pattern.compile("(\\d+)(?:\\s*[-–]\\s*\\d+)?\\s*(?:phut|p)(?![a-z])");
-    // Khẩu phần: "4 người", "4-6 người", "4 phần", "Khẩu phần: 4"
     private static final Pattern SERVINGS = Pattern.compile("(\\d+)(?:\\s*[-–]\\s*\\d+)?\\s*(?:nguoi|phan)(?![a-z])");
     private static final Pattern SERVINGS_AFTER_LABEL = Pattern.compile("khau phan\\s*:?\\s*(\\d+)");
-    // Cả dòng chỉ là khẩu phần: "Cho 4 người", "4 người ăn"
     private static final Pattern SERVINGS_LINE =
             Pattern.compile("^(?:cho\\s+)?\\d+(?:\\s*[-–]\\s*\\d+)?\\s*nguoi(?:\\s+an)?\\s*[.)]?$");
 
-    // ML Kit hay đọc chữ "l" thường thành "I" hoa: "cá Ióc". Chữ "I" hoa đứng giữa câu, sau nó là chữ thường
-    // → gần như chắc chắn là "l" (tiếng Việt không có từ viết hoa kiểu đó giữa câu)
+    // ML Kit hay đọc "l" thành "I" hoa giữa câu: "cá Ióc"
     private static final Pattern OCR_CAPITAL_I = Pattern.compile("(?<=[\\p{L}\\d,] )I(?=\\p{Ll})");
 
     private static final Locale VIETNAMESE = Locale.forLanguageTag("vi");
 
     private RecipeTextParser() {
-        // Lớp tiện ích, không tạo đối tượng
     }
-
-    // =====================================================================================
-    // Hàm chính
-    // =====================================================================================
 
     public static Result parse(@Nullable String text) {
         Result result = new Result();
@@ -116,7 +82,6 @@ public final class RecipeTextParser {
         }
 
         Section section = Section.NONE;
-        // true = đang ở phần được ĐOÁN (công thức không có dòng tiêu đề), false = có tiêu đề rõ ràng
         boolean guessedSection = false;
 
         for (String rawLine : text.split("\\r?\\n")) {
@@ -172,13 +137,12 @@ public final class RecipeTextParser {
                     continue;
                 }
             } else if (section == Section.INGREDIENTS && guessedSection && marker == Marker.NUMBERED) {
-                // Không có tiêu đề: sau các dòng "- nguyên liệu" là các dòng "1. bước" → sang phần Cách làm
                 section = Section.STEPS;
             }
 
             // 5. Thêm vào phần đang đọc
             if (section == Section.INGREDIENTS) {
-                // Dòng tiêu đề nhỏ trong phần nguyên liệu, vd "Nước dùng:" → bỏ qua
+                // Tiêu đề nhỏ trong phần nguyên liệu, vd "Nước dùng:" → bỏ qua
                 if (content.endsWith(":") && !containsDigit(content)) {
                     continue;
                 }
@@ -188,21 +152,14 @@ public final class RecipeTextParser {
             }
         }
 
-        // Số phút hẹn giờ của từng bước: "nấu khoảng 10 phút" → 10
         for (Step step : result.steps) {
             step.content = step.content.trim();
             step.timerMinutes = parseMinutes(VietnameseText.fold(step.content));
         }
-        // Bỏ các bước rỗng (vd dòng "Bước 3" đứng một mình ở cuối ảnh)
         result.steps.removeIf(step -> step.content.isEmpty());
         return result;
     }
 
-    // =====================================================================================
-    // Tiêu đề và dòng thông tin
-    // =====================================================================================
-
-    /** Trả về phần mà dòng tiêu đề này mở ra, hoặc null nếu không phải dòng tiêu đề. */
     @Nullable
     private static Section detectHeader(String line, String folded) {
         Matcher prefix = HEADER_PREFIX.matcher(folded);
@@ -216,10 +173,7 @@ public final class RecipeTextParser {
         return null;
     }
 
-    /**
-     * Dòng bắt đầu bằng từ khoá VÀ trông giống tiêu đề: chỉ có từ khoá, hoặc từ khoá + ":" / "(",
-     * hoặc cả dòng viết HOA, hoặc kết thúc bằng ":". Nhờ vậy câu "Chuẩn bị nồi nước sôi." không bị coi là tiêu đề.
-     */
+    /** Từ khoá + trông giống tiêu đề (chỉ có từ khoá, có ":", hoặc viết HOA), để câu thường không bị coi là tiêu đề. */
     private static boolean matchesHeader(String folded, String[] keywords, String line) {
         for (String keyword : keywords) {
             if (!folded.startsWith(keyword)) {
@@ -235,7 +189,6 @@ public final class RecipeTextParser {
         return false;
     }
 
-    /** Tiêu đề có kèm nội dung: "Nguyên liệu (cho 4 người): 500 g cá, 2 quả cà chua". */
     private static void handleHeaderLine(Result result, Section header, String line, String folded) {
         if (result.servings == 0) {
             result.servings = parseServings(folded);
@@ -266,7 +219,6 @@ public final class RecipeTextParser {
         return SERVINGS_LINE.matcher(folded).matches();
     }
 
-    /** Lấy thời gian / khẩu phần từ dòng thông tin. Gặp nhiều lần thì giữ giá trị đầu tiên. */
     private static void readInfo(Result result, String folded) {
         if (result.cookTimeMinutes == 0) {
             result.cookTimeMinutes = parseMinutes(folded);
@@ -276,7 +228,7 @@ public final class RecipeTextParser {
         }
     }
 
-    /** "1 giờ 30 phút" → 90, "1,5 tiếng" → 90, "1h30" → 90, "35p" → 35. Không thấy → 0. Chuỗi vào đã bỏ dấu. */
+    /** "1 giờ 30 phút" → 90, "1h30" → 90, "35p" → 35. */
     static int parseMinutes(String folded) {
         double total = 0;
         Matcher hours = HOURS.matcher(folded);
@@ -293,7 +245,7 @@ public final class RecipeTextParser {
         return (int) Math.round(total);
     }
 
-    /** "4 người", "4-6 người", "Khẩu phần: 4" → 4. Không thấy → 0. Chuỗi vào đã bỏ dấu. */
+    /** "4 người", "4-6 người", "Khẩu phần: 4" → 4. */
     static int parseServings(String folded) {
         Matcher m = SERVINGS.matcher(folded);
         if (m.find()) {
@@ -303,11 +255,6 @@ public final class RecipeTextParser {
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
 
-    // =====================================================================================
-    // Tên món
-    // =====================================================================================
-
-    /** Bỏ chữ "Tên món:" ở đầu; tên viết HOA toàn bộ → viết hoa chữ đầu ("CANH CHUA" → "Canh chua"). */
     private static String cleanName(String line, String folded) {
         Matcher prefix = NAME_PREFIX.matcher(folded);
         String name = prefix.find() ? line.substring(prefix.end()).trim() : line;
@@ -317,10 +264,6 @@ public final class RecipeTextParser {
         return capitalize(trimPunctuation(name));
     }
 
-    // =====================================================================================
-    // Nguyên liệu
-    // =====================================================================================
-
     private static void addIngredient(Result result, String text) {
         Ingredient ingredient = parseIngredient(text);
         if (ingredient != null) {
@@ -328,15 +271,7 @@ public final class RecipeTextParser {
         }
     }
 
-    /**
-     * Một dòng nguyên liệu → Ingredient. Thử lần lượt các mẫu:
-     * 1. "Muối vừa ăn"        → tên "Muối", số lượng 0 (hiển thị "vừa ăn")
-     * 2. "Cà chua: 2 quả"     → tên trước dấu ":", số lượng + đơn vị sau dấu ":"
-     * 3. "500 g cá lóc"       → số lượng + đơn vị đứng đầu
-     * 4. "Hành lá 2 nhánh"    → số lượng + đơn vị đứng cuối
-     * 5. "Rau om"             → chỉ có tên
-     * Trả về null nếu dòng không có tên.
-     */
+    /** Một dòng nguyên liệu → Ingredient; thử lần lượt 5 mẫu bên dưới. Không có tên → null. */
     @Nullable
     static Ingredient parseIngredient(String text) {
         text = VietnameseText.toNfc(text).trim();
@@ -380,10 +315,7 @@ public final class RecipeTextParser {
         return finishIngredient(ingredient);
     }
 
-    /**
-     * Đọc "số lượng [đơn vị] [phần còn lại]" ở đầu chuỗi. Thành công → ghi quantity, unit,
-     * và ghi phần còn lại vào ingredient.name (sẽ là tên nguyên liệu, hoặc chữ thêm như "to" trong "2 quả to").
-     */
+    /** Đọc "số lượng [đơn vị] [phần còn lại]" ở đầu chuỗi. */
     private static boolean readLeadingQuantity(Ingredient ingredient, String text) {
         String folded = VietnameseText.fold(text);
         Matcher m = LEADING_QTY.matcher(folded);
@@ -398,7 +330,7 @@ public final class RecipeTextParser {
         return true;
     }
 
-    /** Tại vị trí start có đơn vị nào không (phải là nguyên từ: "g" khớp "500 g cá" nhưng không khớp "500 gà"). */
+    /** Đơn vị phải là nguyên từ: "g" khớp "500 g cá" nhưng không khớp "500 gà". */
     private static int matchUnit(String folded, int start) {
         for (String unit : UNITS) {
             int end = start + unit.length();
@@ -425,15 +357,7 @@ public final class RecipeTextParser {
         return ingredient.name.isEmpty() ? null : ingredient;
     }
 
-    // =====================================================================================
-    // Các bước nấu
-    // =====================================================================================
-
-    /**
-     * Dòng có ký hiệu đầu ("1.", "Bước 2:", "-") → bước mới.
-     * Không có ký hiệu: nếu bước trước chưa hết câu hoặc dòng này bắt đầu bằng chữ thường
-     * → đây là phần bị ngắt dòng của bước trước, nối vào. Ngược lại → bước mới.
-     */
+    /** Có ký hiệu đầu dòng → bước mới; không có mà bước trước chưa hết câu → nối vào bước trước. */
     private static void addStepLine(Result result, String content, boolean hasMarker) {
         List<Step> steps = result.steps;
         if (!hasMarker && !steps.isEmpty()) {
@@ -457,11 +381,6 @@ public final class RecipeTextParser {
         return last == '.' || last == '!' || last == '?' || last == ':';
     }
 
-    // =====================================================================================
-    // Tiện ích chữ / số
-    // =====================================================================================
-
-    /** "1 1/2" → 1.5, "1/2" → 0.5, "1,5" → 1.5, "500" → 500. */
     static double parseNumber(String text) {
         try {
             String value = text.trim();
@@ -486,7 +405,6 @@ public final class RecipeTextParser {
         return OCR_CAPITAL_I.matcher(line).replaceAll("l");
     }
 
-    /** Có ít nhất một chữ cái và không có chữ thường nào: "NGUYÊN LIỆU" → true, "Nguyên liệu" → false. */
     private static boolean isAllUpperCase(String text) {
         boolean hasLetter = false;
         for (int i = 0; i < text.length(); i++) {
@@ -523,7 +441,6 @@ public final class RecipeTextParser {
         return false;
     }
 
-    /** Bỏ dấu câu thừa ở 2 đầu: "- Cà chua:" → "Cà chua". */
     private static String trimPunctuation(String text) {
         return text.replaceAll("^[\\s\\-–—•*+:,;.]+|[\\s\\-–—:,;.]+$", "");
     }

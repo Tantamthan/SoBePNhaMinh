@@ -17,19 +17,16 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 
-/**
- * ViewModel màn Thực đơn tuần (CN10): giữ tuần đang xem, ghép 7 ngày với các món đã xếp, thêm / bỏ món.
- * Danh sách đi chợ tự lấy nguyên liệu theo thực đơn khi mở màn Đi chợ.
- */
+/** ViewModel màn Thực đơn tuần (CN10). */
 public class MealPlanViewModel extends AndroidViewModel {
 
     private static final int DAYS_IN_WEEK = 7;
 
     private final MealPlanRepository repository;
 
-    // 0 = tuần này, -1 = tuần trước, 1 = tuần sau… Nằm trong ViewModel nên xoay màn hình không mất
+    // 0 = tuần này, -1 = tuần trước, 1 = tuần sau
     private final MutableLiveData<Integer> weekOffset = new MutableLiveData<>(0);
-    // 7 ngày của tuần đang xem, mỗi ngày kèm các bữa — đổi tuần thì switchMap đọc lại CSDL
+    // Đổi tuần thì switchMap đọc lại CSDL
     private final LiveData<List<DayPlan>> days;
     private final LiveData<List<Recipe>> recipes;
 
@@ -48,7 +45,6 @@ public class MealPlanViewModel extends AndroidViewModel {
         });
     }
 
-    /** Ghép 7 ngày (Thứ Hai → Chủ nhật) với danh sách món đã xếp, theo cột date. */
     private static List<DayPlan> buildDays(Calendar monday, List<MealPlanWithRecipe> meals) {
         String today = DateUtils.todayKey();
         List<DayPlan> result = new ArrayList<>(DAYS_IN_WEEK);
@@ -79,8 +75,6 @@ public class MealPlanViewModel extends AndroidViewModel {
         return recipes;
     }
 
-    // ---------- Đổi tuần ----------
-
     public void previousWeek() {
         weekOffset.setValue(currentOffset() - 1);
     }
@@ -94,12 +88,9 @@ public class MealPlanViewModel extends AndroidViewModel {
         return offset != null ? offset : 0;
     }
 
-    /** Thứ Hai của tuần đang xem. */
     public Calendar getMonday() {
         return DateUtils.getMondayOfWeek(currentOffset());
     }
-
-    // ---------- Thêm / bỏ món ----------
 
     public void addMeal(DayPlan day, int mealType, Recipe recipe) {
         repository.addMeal(day.dateKey, mealType, recipe.id);

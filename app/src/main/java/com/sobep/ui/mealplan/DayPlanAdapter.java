@@ -16,14 +16,10 @@ import com.sobep.util.DateUtils;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Adapter 7 thẻ ngày của Thực đơn tuần (item_day_plan.xml): tên ngày, ngày tháng, nhãn "Hôm nay",
- * nút + thêm món, và danh sách các bữa (RecyclerView lồng bên trong, dùng MealEntryAdapter).
- */
+/** Adapter 7 thẻ ngày của Thực đơn tuần; các bữa dùng MealEntryAdapter lồng bên trong. */
 public class DayPlanAdapter extends RecyclerView.Adapter<DayPlanAdapter.DayViewHolder> {
 
     public interface OnDayActionListener extends MealEntryAdapter.OnMealClickListener {
-        /** Bấm nút + của một ngày. */
         void onAddMealClick(DayPlan day);
     }
 
@@ -60,7 +56,6 @@ public class DayPlanAdapter extends RecyclerView.Adapter<DayPlanAdapter.DayViewH
     class DayViewHolder extends RecyclerView.ViewHolder {
 
         private final ItemDayPlanBinding binding;
-        // Mỗi thẻ ngày có một adapter riêng cho các bữa, tạo một lần khi tạo thẻ
         private final MealEntryAdapter mealAdapter;
 
         DayViewHolder(ItemDayPlanBinding binding) {
@@ -76,7 +71,6 @@ public class DayPlanAdapter extends RecyclerView.Adapter<DayPlanAdapter.DayViewH
             binding.textDayName.setText(dayNames[day.dayIndex]);
             binding.textDate.setText(DateUtils.formatDayMonth(day.date));
 
-            // Hôm nay: hiện nhãn + viền xanh 2dp; ngày khác: viền thường
             binding.textToday.setVisibility(day.today ? View.VISIBLE : View.GONE);
             binding.cardDay.setStrokeColor(ContextCompat.getColor(context,
                     day.today ? R.color.green_primary : R.color.border_card));

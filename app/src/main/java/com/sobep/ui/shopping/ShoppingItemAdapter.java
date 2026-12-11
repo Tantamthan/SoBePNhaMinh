@@ -18,10 +18,7 @@ import com.sobep.util.QuantityFormat;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Adapter các nguyên liệu trong MỘT ngày đi chợ (item_shopping.xml): ô tích, tên, "cho món nào", số lượng.
- * Nằm lồng trong ShoppingDayAdapter. Mục đã mua: chữ xám, gạch ngang, vẫn ở trong ngày của nó.
- */
+/** Adapter nguyên liệu trong một ngày đi chợ; đã mua thì chữ xám, gạch ngang. */
 public class ShoppingItemAdapter extends RecyclerView.Adapter<ShoppingItemAdapter.ShoppingViewHolder> {
 
     public interface OnItemToggleListener {
@@ -30,7 +27,7 @@ public class ShoppingItemAdapter extends RecyclerView.Adapter<ShoppingItemAdapte
 
     private final OnItemToggleListener listener;
     private List<ShoppingItem> items = new ArrayList<>();
-    // Ngày nấu từ 2 món trở lên → hiện dòng "cho món nào" dưới tên nguyên liệu
+    // Từ 2 món trở lên → hiện dòng "cho món nào"
     private boolean showForRecipes;
 
     public ShoppingItemAdapter(OnItemToggleListener listener) {
@@ -61,7 +58,7 @@ public class ShoppingItemAdapter extends RecyclerView.Adapter<ShoppingItemAdapte
         holder.bind(items.get(position), position == items.size() - 1);
     }
 
-    /** Số lượng hiển thị; dòng tự gõ không có số lượng → để trống (không ghi "vừa ăn"). */
+    /** Dòng tự gõ không có số lượng → để trống. */
     static String formatQuantity(Context context, ShoppingItem item) {
         if (item.manual && item.quantity <= 0) {
             return "";
@@ -89,14 +86,12 @@ public class ShoppingItemAdapter extends RecyclerView.Adapter<ShoppingItemAdapte
                 binding.textForRecipes.setText(context.getString(R.string.format_for_recipes, item.forRecipes));
             }
 
-            // Gỡ listener trước khi setChecked, nếu không setChecked sẽ gọi listener cũ (ViewHolder được dùng lại)
+            // Gỡ listener trước khi setChecked (ViewHolder được dùng lại)
             binding.checkBought.setOnCheckedChangeListener(null);
             binding.checkBought.setChecked(item.bought);
             binding.checkBought.setOnCheckedChangeListener((button, checked) -> listener.onToggle(item));
-            // Bấm cả dòng cũng tích / bỏ tích
             binding.layoutRow.setOnClickListener(v -> listener.onToggle(item));
 
-            // Đã mua: chữ xám + gạch ngang; chưa mua: bình thường
             int color = ContextCompat.getColor(context, item.bought ? R.color.text_secondary : R.color.text_primary);
             binding.textName.setTextColor(color);
             binding.textQuantity.setTextColor(color);

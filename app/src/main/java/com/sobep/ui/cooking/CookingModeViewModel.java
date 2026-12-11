@@ -16,13 +16,9 @@ import com.sobep.data.repository.RecipeRepository;
 
 import java.util.List;
 
-/**
- * ViewModel màn Chế độ nấu: đọc món + các bước, giữ bước đang nấu và bộ đếm ngược của bước đó.
- * Bộ đếm (CountDownTimer) nằm ở ViewModel nên xoay màn hình không bị đếm lại từ đầu.
- */
+/** ViewModel màn Chế độ nấu; bộ đếm nằm ở đây nên xoay màn hình không đếm lại. */
 public class CookingModeViewModel extends AndroidViewModel {
 
-    /** Trạng thái hẹn giờ: chưa chạy, đang đếm, tạm dừng, hết giờ. */
     public enum TimerState { IDLE, RUNNING, PAUSED, FINISHED }
 
     private static final long ONE_SECOND_MS = 1000L;
@@ -33,19 +29,16 @@ public class CookingModeViewModel extends AndroidViewModel {
     private final LiveData<Recipe> recipe;
     private final LiveData<List<Step>> steps;
 
-    // Vị trí bước đang nấu (0 = bước 1)
     private final MutableLiveData<Integer> stepIndex = new MutableLiveData<>(0);
-    // Bước đang nấu — kết hợp danh sách bước và vị trí
     private final MediatorLiveData<Step> currentStep = new MediatorLiveData<>();
 
     private final MutableLiveData<TimerState> timerState = new MutableLiveData<>(TimerState.IDLE);
     private final MutableLiveData<Long> remainingMillis = new MutableLiveData<>(0L);
-    // Sự kiện một lần: true khi vừa hết giờ, Activity phát chuông xong thì gọi consumeTimerFinished()
+    // Sự kiện một lần: Activity phát chuông xong thì gọi consumeTimerFinished()
     private final MutableLiveData<Boolean> timerFinishedEvent = new MutableLiveData<>(false);
 
     private CountDownTimer countDownTimer;
     private long totalMillis;
-    // Mã bước mà bộ đếm đang dùng; đổi bước thì đặt lại bộ đếm
     private long timerStepId = -1;
 
     public CookingModeViewModel(@NonNull Application application) {
@@ -58,7 +51,7 @@ public class CookingModeViewModel extends AndroidViewModel {
         currentStep.addSource(stepIndex, index -> updateCurrentStep());
     }
 
-    /** Gọi trong onCreate. Gọi lại với cùng mã (khi xoay màn hình) thì bỏ qua. */
+    /** Xoay màn hình gọi lại với cùng mã thì bỏ qua. */
     public void setRecipeId(long id) {
         Long current = recipeId.getValue();
         if (current == null || current != id) {
@@ -94,12 +87,10 @@ public class CookingModeViewModel extends AndroidViewModel {
         return timerFinishedEvent;
     }
 
-    /** Tổng thời gian hẹn của bước hiện tại (mili giây), 0 = bước không hẹn giờ. */
+    /** Mili giây, 0 = bước không hẹn giờ. */
     public long getTotalMillis() {
         return totalMillis;
     }
-
-    // ---------- Chuyển bước ----------
 
     public void nextStep() {
         List<Step> list = steps.getValue();
@@ -125,7 +116,6 @@ public class CookingModeViewModel extends AndroidViewModel {
         int index = Math.min(currentIndex(), list.size() - 1);
         Step step = list.get(index);
         currentStep.setValue(step);
-        // Sang bước khác → bộ đếm lấy số phút của bước mới
         if (step.id != timerStepId) {
             timerStepId = step.id;
             resetTimer();
@@ -137,9 +127,6 @@ public class CookingModeViewModel extends AndroidViewModel {
         return index != null ? index : 0;
     }
 
-    // ---------- Hẹn giờ ----------
-
-    /** Nút chính của bộ đếm: Bắt đầu / Tạm dừng / Tiếp tục. Lúc hết giờ nút là "Xong" → gọi completeTimedStep(). */
     public void toggleTimer() {
         TimerState state = timerState.getValue();
         if (state == TimerState.RUNNING) {
@@ -149,10 +136,7 @@ public class CookingModeViewModel extends AndroidViewModel {
         }
     }
 
-    /**
-     * Bấm "Xong" khi hết giờ: sang bước tiếp theo (bộ đếm tự đặt lại theo bước mới).
-     * @return false nếu đang ở bước cuối → Activity đóng chế độ nấu (giống nút Hoàn thành)
-     */
+    /** Hết giờ bấm "Xong": sang bước tiếp; false nếu đang ở bước cuối. */
     public boolean completeTimedStep() {
         List<Step> list = steps.getValue();
         if (list == null || currentIndex() >= list.size() - 1) {
@@ -166,7 +150,6 @@ public class CookingModeViewModel extends AndroidViewModel {
         return timerState.getValue() == TimerState.FINISHED;
     }
 
-    /** Đặt lại bộ đếm về số phút của bước hiện tại, chưa chạy. */
     public void resetTimer() {
         cancelCountDown();
         Step step = currentStep.getValue();
@@ -185,7 +168,6 @@ public class CookingModeViewModel extends AndroidViewModel {
         if (remaining == null || remaining <= 0) {
             return;
         }
-        // CountDownTimer gọi onTick mỗi giây trên main thread → dùng setValue được
         countDownTimer = new CountDownTimer(remaining, ONE_SECOND_MS) {
             @Override
             public void onTick(long millisUntilFinished) {
@@ -203,7 +185,6 @@ public class CookingModeViewModel extends AndroidViewModel {
     }
 
     private void pauseTimer() {
-        // Giữ nguyên remainingMillis, bấm Tiếp tục sẽ đếm tiếp từ đó
         cancelCountDown();
         timerState.setValue(TimerState.PAUSED);
     }
@@ -215,7 +196,6 @@ public class CookingModeViewModel extends AndroidViewModel {
         }
     }
 
-    /** Thoát hẳn màn Chế độ nấu → huỷ bộ đếm, tránh chạy ngầm. */
     @Override
     protected void onCleared() {
         cancelCountDown();

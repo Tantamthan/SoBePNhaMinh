@@ -18,17 +18,12 @@ import com.sobep.databinding.ItemMealEntryBinding;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Adapter các bữa trong một thẻ ngày (item_meal_entry.xml): nhãn Sáng/Trưa/Tối + tên món.
- * Nằm lồng bên trong DayPlanAdapter (mỗi thẻ ngày có một MealEntryAdapter riêng).
- */
+/** Adapter các bữa trong một thẻ ngày (lồng trong DayPlanAdapter). */
 public class MealEntryAdapter extends RecyclerView.Adapter<MealEntryAdapter.MealViewHolder> {
 
     public interface OnMealClickListener {
-        /** Bấm bữa → mở chi tiết món. */
         void onMealClick(MealPlanWithRecipe meal);
 
-        /** Nhấn giữ bữa → hỏi bỏ món khỏi thực đơn. */
         void onMealLongClick(MealPlanWithRecipe meal);
     }
 
@@ -62,7 +57,7 @@ public class MealEntryAdapter extends RecyclerView.Adapter<MealEntryAdapter.Meal
         holder.bind(items.get(position));
     }
 
-    /** Tên bữa: 0 → "Sáng", 1 → "Trưa", 2 → "Tối". Màn Đi chợ cũng dùng để ghi tiêu đề ngày. */
+    /** 0 → "Sáng", 1 → "Trưa", 2 → "Tối". */
     public static int mealNameRes(int mealType) {
         if (mealType == MealPlan.MEAL_BREAKFAST) {
             return R.string.meal_breakfast;
@@ -85,7 +80,6 @@ public class MealEntryAdapter extends RecyclerView.Adapter<MealEntryAdapter.Meal
             Context context = binding.getRoot().getContext();
             int mealType = meal.mealPlan.mealType;
 
-            // Mỗi bữa một màu nhãn: Sáng vàng, Trưa xanh dương, Tối tím
             int background;
             int text;
             if (mealType == MealPlan.MEAL_BREAKFAST) {

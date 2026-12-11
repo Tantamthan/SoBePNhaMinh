@@ -9,10 +9,7 @@ import com.sobep.data.local.entity.Step;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Một món mẫu đọc từ assets/mon_mau.json (màn Khám phá, CN06).
- * Món mẫu KHÔNG nằm trong CSDL; chỉ khi người dùng bấm "Lưu vào sổ" mới chép thành món thật (bảng recipes).
- */
+/** Món mẫu từ assets/mon_mau.json (CN06); chỉ chép vào CSDL khi bấm "Lưu vào sổ". */
 public class SampleRecipe {
 
     public String id = "";          // mã món mẫu, vd "m01" → lưu vào Recipe.sourceSampleId
@@ -22,12 +19,12 @@ public class SampleRecipe {
     public int servings = 2;
     @Nullable
     public String note;
-    // Nhãn để lọc theo ô gợi ý: ga, trung, heo, haisan, rau, chay, canh
+    // ga, trung, heo, haisan, rau, chay, canh
     public List<String> tags = new ArrayList<>();
     public List<Ingredient> ingredients = new ArrayList<>();
     public List<Step> steps = new ArrayList<>();
 
-    /** Tạo món thật để lưu vào sổ. id = 0 → Room hiểu là món mới. */
+    /** id = 0 → Room hiểu là món mới. */
     public Recipe toRecipe() {
         Recipe recipe = new Recipe();
         recipe.name = name;
@@ -39,7 +36,7 @@ public class SampleRecipe {
         return recipe;
     }
 
-    /** Bản sao nguyên liệu: khi lưu, DAO gán id/recipeId vào đối tượng, không được sửa vào món mẫu. */
+    /** Bản sao: DAO sẽ gán id vào đối tượng khi lưu. */
     public List<Ingredient> copyIngredients() {
         List<Ingredient> copies = new ArrayList<>(ingredients.size());
         for (Ingredient original : ingredients) {

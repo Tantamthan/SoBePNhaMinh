@@ -6,11 +6,7 @@ import androidx.room.ForeignKey;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
-/**
- * Bảng meal_plans: một món được xếp vào một bữa của một ngày trong thực đơn tuần.
- * Một bữa có thể có nhiều món, nhưng cùng một món không được thêm hai lần vào cùng một bữa
- * (chỉ mục unique date + mealType + recipeId).
- */
+/** Bảng meal_plans: một món trong một bữa của một ngày (unique date + mealType + recipeId). */
 @Entity(tableName = "meal_plans",
         foreignKeys = @ForeignKey(
                 entity = Recipe.class,
@@ -30,12 +26,10 @@ public class MealPlan {
     @PrimaryKey(autoGenerate = true)
     public long id;
 
-    // Ngày dạng "yyyy-MM-dd" (vd "2026-10-21"), tạo bằng DateUtils.toDateKey.
-    // Chuỗi dạng này so sánh theo thứ tự chữ cũng đúng thứ tự ngày, nên lọc tuần bằng BETWEEN được
+    // "yyyy-MM-dd" (DateUtils.toDateKey)
     @NonNull
     public String date = "";
 
-    // Một trong các hằng MEAL_* ở trên
     public int mealType;
 
     public long recipeId;

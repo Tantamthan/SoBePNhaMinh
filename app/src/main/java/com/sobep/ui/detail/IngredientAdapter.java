@@ -16,10 +16,7 @@ import com.sobep.util.QuantityFormat;
 
 import java.util.List;
 
-/**
- * Adapter danh sách nguyên liệu ở màn Chi tiết món (item_ingredient.xml): tên bên trái, định lượng bên phải.
- * Số lượng nhận vào đã được RecipeDetailViewModel nhân theo số người đang chọn.
- */
+/** Adapter nguyên liệu ở màn Chi tiết món (số lượng đã nhân theo số người). */
 public class IngredientAdapter extends ListAdapter<Ingredient, IngredientAdapter.IngredientViewHolder> {
 
     public IngredientAdapter() {
@@ -40,10 +37,7 @@ public class IngredientAdapter extends ListAdapter<Ingredient, IngredientAdapter
         holder.bind(getItem(position), isLast);
     }
 
-    /**
-     * Danh sách đổi số dòng (vd sau khi sửa món) thì "dòng cuối" đổi chỗ, nhưng DiffUtil không vẽ lại
-     * dòng có nội dung giữ nguyên → vẽ lại cả danh sách (ít dòng) để đường kẻ đúng.
-     */
+    /** Số dòng đổi thì "dòng cuối" đổi chỗ → vẽ lại cả danh sách để đường kẻ đúng. */
     @Override
     public void onCurrentListChanged(@NonNull List<Ingredient> previousList,
                                      @NonNull List<Ingredient> currentList) {
@@ -52,7 +46,7 @@ public class IngredientAdapter extends ListAdapter<Ingredient, IngredientAdapter
         }
     }
 
-    /** Định lượng hiển thị: "250 g", "2 quả"; số lượng 0 → "vừa ăn". Màn Khám phá cũng dùng hàm này. */
+    /** "250 g", "2 quả"; số lượng 0 → "vừa ăn". */
     public static String formatQuantity(Context context, Ingredient ingredient) {
         return QuantityFormat.format(context, ingredient.quantity, ingredient.unit);
     }
@@ -70,7 +64,6 @@ public class IngredientAdapter extends ListAdapter<Ingredient, IngredientAdapter
             Context context = binding.getRoot().getContext();
             binding.textName.setText(ingredient.name);
             binding.textQuantity.setText(formatQuantity(context, ingredient));
-            // Dòng cuối không cần đường kẻ bên dưới
             binding.divider.setVisibility(isLast ? View.GONE : View.VISIBLE);
         }
     }
@@ -83,7 +76,6 @@ public class IngredientAdapter extends ListAdapter<Ingredient, IngredientAdapter
 
         @Override
         public boolean areContentsTheSame(@NonNull Ingredient oldItem, @NonNull Ingredient newItem) {
-            // Đổi số người → quantity đổi → dòng đó được vẽ lại
             return oldItem.name.equals(newItem.name)
                     && oldItem.unit.equals(newItem.unit)
                     && oldItem.quantity == newItem.quantity;

@@ -30,18 +30,14 @@ import com.sobep.util.IntentKeys;
 
 import java.util.List;
 
-/**
- * Màn 2 · Sổ công thức (màn chính): lưới các món + lối vào các màn khác.
- * Danh sách món đọc từ Room qua MainViewModel (LiveData): CSDL đổi thì lưới tự cập nhật.
- * Tìm theo tên món / nguyên liệu (CN07), lọc theo loại, thời gian nấu (CN08) và yêu thích (CN09).
- */
+/** Màn 2 · Sổ công thức: lưới các món, tìm (CN07), lọc (CN08, CN09) và lối vào các màn khác. */
 public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipeClickListener {
 
     private ActivityMainBinding binding;
     private MainViewModel viewModel;
     private RecipeAdapter adapter;
 
-    // Mở màn Thêm món và chờ kết quả: RESULT_OK nghĩa là người dùng đã bấm Lưu
+    // RESULT_OK = người dùng đã bấm Lưu
     private final ActivityResultLauncher<Intent> addRecipeLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -50,7 +46,7 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
                 }
             });
 
-    // CN13: mở màn Đăng nhập và chờ kết quả: RESULT_OK + EXTRA_EMAIL = đã đăng nhập (hoặc vừa đăng ký)
+    // CN13: RESULT_OK + EXTRA_EMAIL = đã đăng nhập
     private final ActivityResultLauncher<Intent> loginLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -67,7 +63,6 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
         setContentView(binding.getRoot());
         applySystemBarInsets(binding.getRoot());
 
-        // ViewModelProvider trả lại đúng ViewModel cũ khi xoay màn hình
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
 
         setupRecipeList();
@@ -75,9 +70,7 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
         setupNavigation();
     }
 
-    /** CN07: ô tìm kiếm, CN08 + CN09: chip lọc theo loại / thời gian nấu / yêu thích. */
     private void setupFilters() {
-        // Gõ tới đâu tìm tới đó: mỗi lần chữ đổi, ViewModel đổi bộ lọc → Room chạy lại truy vấn
         binding.editSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -92,7 +85,6 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
                 viewModel.setKeyword(s.toString());
             }
         });
-        // Bấm nút Tìm trên bàn phím → ẩn bàn phím (kết quả đã hiện sẵn)
         binding.editSearch.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 hideKeyboard();
@@ -101,7 +93,6 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
             return false;
         });
 
-        // ChipGroup chọn 1 chip (singleSelection), luôn có 1 chip được chọn (selectionRequired)
         binding.chipGroupCategory.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.isEmpty()) {
                 return;
@@ -109,11 +100,10 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
             applyChip(checkedIds.get(0));
         });
 
-        // Tiêu đề danh sách đổi theo bộ lọc
         viewModel.getFilter().observe(this, this::showHeading);
     }
 
-    /** Chip → bộ lọc. R.id không phải hằng số (AGP 8+) nên dùng if/else, không dùng switch. */
+    /** R.id không phải hằng số (AGP 8+) nên dùng if/else. */
     private void applyChip(int chipId) {
         if (chipId == R.id.chipFavorite) {
             viewModel.setChipFilter("", true, 0);
@@ -130,12 +120,10 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
         } else if (chipId == R.id.chipDrink) {
             viewModel.setChipFilter(Recipe.CATEGORY_DRINK, false, 0);
         } else {
-            // chipAll
             viewModel.setChipFilter("", false, 0);
         }
     }
 
-    /** Tiêu đề: đang tìm → "Kết quả cho …"; không thì theo chip đang chọn. */
     private void showHeading(MainViewModel.RecipeFilter filter) {
         if (!filter.keyword.isEmpty()) {
             binding.textHeading.setText(getString(R.string.format_search_heading, filter.keyword));
@@ -159,11 +147,9 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
     }
 
     private void setupRecipeList() {
-        // GridLayoutManager 2 cột đã khai báo trong activity_main.xml
         adapter = new RecipeAdapter(this);
         binding.recyclerRecipes.setAdapter(adapter);
 
-        // Theo dõi danh sách món: mỗi lần CSDL đổi, Room gửi danh sách mới tới đây
         viewModel.getRecipes().observe(this, this::showRecipes);
     }
 
@@ -174,21 +160,19 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
         binding.textCount.setText(getString(R.string.format_recipe_count, count));
         binding.textEmpty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
 
-        // Danh sách trống vì đang tìm từ khoá → báo "không tìm thấy", còn lại → "chưa có món ở mục này"
         MainViewModel.RecipeFilter filter = viewModel.getFilter().getValue();
         boolean searching = filter != null && !filter.keyword.isEmpty();
         binding.textEmpty.setText(searching ? R.string.main_no_result : R.string.main_empty);
     }
 
     private void setupNavigation() {
-        // Intent tường minh tới từng màn hình
         binding.buttonDiscover.setOnClickListener(v ->
                 startActivity(new Intent(this, DiscoverActivity.class)));
         binding.buttonMealPlan.setOnClickListener(v ->
                 startActivity(new Intent(this, MealPlanActivity.class)));
         binding.buttonShoppingList.setOnClickListener(v ->
                 startActivity(new Intent(this, ShoppingListActivity.class)));
-        // CN13: một nút, hai đích tuỳ trạng thái đăng nhập
+        // CN13: chưa đăng nhập → Đăng nhập, đã đăng nhập → Tài khoản
         binding.buttonAccount.setOnClickListener(v -> {
             if (viewModel.isSignedIn()) {
                 startActivity(new Intent(this, AccountActivity.class));
@@ -197,14 +181,11 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
             }
         });
 
-        // Không gửi mã món → AddEditRecipe hiểu là chế độ Thêm mới
+        // Không gửi mã món → chế độ Thêm
         binding.fabAddRecipe.setOnClickListener(v ->
                 addRecipeLauncher.launch(new Intent(this, AddEditRecipeActivity.class)));
     }
 
-    // ---------- Bấm trên thẻ món (RecipeAdapter gọi về) ----------
-
-    /** Bấm thẻ món → mở Chi tiết món, gửi kèm mã món qua Intent. */
     @Override
     public void onRecipeClick(Recipe recipe) {
         Intent intent = new Intent(this, RecipeDetailActivity.class);
@@ -212,13 +193,12 @@ public class MainActivity extends BaseActivity implements RecipeAdapter.OnRecipe
         startActivity(intent);
     }
 
-    /** CN09: bấm tim → đổi trạng thái yêu thích; Room báo lại nên icon tự cập nhật. */
     @Override
     public void onFavoriteClick(Recipe recipe) {
         viewModel.toggleFavorite(recipe);
     }
 
-    /** CN05: nhấn giữ thẻ → hỏi xác nhận → xoá. Thẻ tự biến mất vì Room báo danh sách mới. */
+    /** CN05: nhấn giữ thẻ → hỏi xác nhận → xoá. */
     @Override
     public void onRecipeLongClick(Recipe recipe) {
         new MaterialAlertDialogBuilder(this)

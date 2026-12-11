@@ -14,10 +14,7 @@ import com.sobep.R;
 import com.sobep.data.local.entity.Step;
 import com.sobep.databinding.ItemStepBinding;
 
-/**
- * Adapter các bước nấu ở màn Chi tiết món (item_step.xml):
- * số thứ tự trong vòng tròn, nội dung bước, nhãn "Hẹn giờ x phút" nếu bước có hẹn giờ.
- */
+/** Adapter các bước nấu ở màn Chi tiết món. */
 public class StepAdapter extends ListAdapter<Step, StepAdapter.StepViewHolder> {
 
     public StepAdapter() {
@@ -34,7 +31,6 @@ public class StepAdapter extends ListAdapter<Step, StepAdapter.StepViewHolder> {
 
     @Override
     public void onBindViewHolder(@NonNull StepViewHolder holder, int position) {
-        // Danh sách đã sắp theo thứ tự trong DAO → số bước = vị trí + 1
         holder.bind(getItem(position), position + 1);
     }
 
@@ -52,7 +48,6 @@ public class StepAdapter extends ListAdapter<Step, StepAdapter.StepViewHolder> {
             binding.textNumber.setText(String.valueOf(number));
             binding.textContent.setText(step.content);
 
-            // Chỉ hiện nhãn hẹn giờ khi bước có số phút
             if (step.timerMinutes > 0) {
                 binding.textTimer.setText(context.getString(R.string.format_step_timer, step.timerMinutes));
                 binding.textTimer.setVisibility(View.VISIBLE);

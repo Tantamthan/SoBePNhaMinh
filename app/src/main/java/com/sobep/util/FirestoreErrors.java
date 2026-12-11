@@ -8,15 +8,12 @@ import com.sobep.R;
 
 import java.util.concurrent.TimeoutException;
 
-/**
- * Đổi lỗi Firestore thành câu báo tiếng Việt. Dùng chung cho Đồng bộ (CN14) và Cộng đồng (CN15).
- */
+/** Đổi lỗi Firestore thành câu báo tiếng Việt (dùng cho CN14 và CN15). */
 public final class FirestoreErrors {
 
     private FirestoreErrors() {
     }
 
-    /** fallbackRes: câu báo khi không nhận ra lỗi (mỗi chức năng một câu riêng). */
     @StringRes
     public static int messageFor(Exception error, @StringRes int fallbackRes) {
         if (error instanceof TimeoutException || error instanceof FirebaseNetworkException) {
@@ -34,7 +31,6 @@ public final class FirestoreErrors {
             }
             if (code == FirebaseFirestoreException.Code.NOT_FOUND
                     || code == FirebaseFirestoreException.Code.FAILED_PRECONDITION) {
-                // Thường gặp khi chưa bấm "Create database" trên Console
                 return R.string.error_sync_not_ready;
             }
         }

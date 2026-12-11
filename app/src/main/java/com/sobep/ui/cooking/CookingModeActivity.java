@@ -20,21 +20,14 @@ import com.sobep.util.IntentKeys;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Màn 4 · Chế độ nấu: hiện từng bước chữ to, bấm Bước trước / Bước tiếp để chuyển.
- * Bước có số phút thì hiện vòng đếm ngược (Bắt đầu / Tạm dừng / Đặt lại), hết giờ thì phát chuông.
- * Màn hình luôn sáng nhờ keepScreenOn="true" trong layout.
- * Dữ liệu và bộ đếm nằm ở CookingModeViewModel nên xoay màn hình không mất bước đang nấu.
- */
+/** Màn 4 · Chế độ nấu: từng bước chữ to, hẹn giờ đếm ngược, hết giờ phát chuông. */
 public class CookingModeActivity extends BaseActivity {
 
     private ActivityCookingModeBinding binding;
     private CookingModeViewModel viewModel;
 
-    // Bản sao danh sách bước để vẽ thanh tiến độ và biết bước cuối
     private List<Step> steps = new ArrayList<>();
     private int stepIndex;
-    // Chuông báo hết giờ (âm thanh thông báo mặc định của máy)
     private Ringtone alarm;
 
     @Override
@@ -67,7 +60,7 @@ public class CookingModeActivity extends BaseActivity {
         binding.buttonNextStep.setOnClickListener(v -> {
             stopAlarm();
             if (stepIndex >= steps.size() - 1) {
-                // Đang ở bước cuối (hoặc món chưa có bước): nút là "Hoàn thành" → đóng chế độ nấu
+                // Bước cuối: nút là "Hoàn thành"
                 finish();
             } else {
                 viewModel.nextStep();
@@ -76,7 +69,7 @@ public class CookingModeActivity extends BaseActivity {
         binding.buttonTimerToggle.setOnClickListener(v -> {
             stopAlarm();
             if (viewModel.isTimerFinished()) {
-                // Hết giờ, nút là "Xong" → sang bước tiếp; bước cuối thì đóng chế độ nấu
+                // Hết giờ: nút là "Xong" → sang bước tiếp
                 if (!viewModel.completeTimedStep()) {
                     finish();
                 }
@@ -108,7 +101,6 @@ public class CookingModeActivity extends BaseActivity {
             stepIndex = index != null ? index : 0;
             showStep();
         });
-        // Bước đang nấu đổi → có / không có hẹn giờ
         viewModel.getCurrentStep().observe(this, this::showTimerSection);
 
         viewModel.getTimerState().observe(this, state -> showTimer());
@@ -116,13 +108,11 @@ public class CookingModeActivity extends BaseActivity {
         viewModel.getTimerFinishedEvent().observe(this, finished -> {
             if (Boolean.TRUE.equals(finished)) {
                 playAlarm();
-                // Đã xử lý → xoá sự kiện, xoay màn hình không phát chuông lại
+                // Xoá sự kiện để xoay màn hình không phát chuông lại
                 viewModel.consumeTimerFinished();
             }
         });
     }
-
-    // ---------- Bước nấu ----------
 
     private void showStep() {
         boolean hasSteps = !steps.isEmpty();
@@ -145,7 +135,6 @@ public class CookingModeActivity extends BaseActivity {
         updateStepSegments(index);
     }
 
-    /** Thanh tiến độ: mỗi bước một đoạn, thêm bằng code vì số bước mỗi món khác nhau. */
     private void buildStepSegments() {
         LinearLayout container = binding.layoutStepSegments;
         container.removeAllViews();
@@ -163,7 +152,6 @@ public class CookingModeActivity extends BaseActivity {
         }
     }
 
-    /** Đoạn của bước đã làm và bước đang làm tô xanh, bước chưa làm giữ màu xám của drawable. */
     private void updateStepSegments(int currentIndex) {
         ColorStateList done = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.green_primary));
         LinearLayout container = binding.layoutStepSegments;
@@ -172,12 +160,9 @@ public class CookingModeActivity extends BaseActivity {
         }
     }
 
-    // ---------- Hẹn giờ ----------
-
     private void showTimerSection(Step step) {
         boolean hasTimer = step != null && step.timerMinutes > 0;
         binding.layoutTimer.setVisibility(hasTimer ? View.VISIBLE : View.GONE);
-        // Món chưa có bước nào thì không hiện dòng "Bước này không cần hẹn giờ"
         binding.textNoTimer.setVisibility(step != null && !hasTimer ? View.VISIBLE : View.GONE);
         showTimer();
     }
@@ -190,12 +175,11 @@ public class CookingModeActivity extends BaseActivity {
         }
         long total = viewModel.getTotalMillis();
 
-        // Làm tròn lên: còn 179,4 giây vẫn hiện 03:00 cho đến khi trôi hết giây đầu
+        // Làm tròn lên: 179,4 giây vẫn hiện 03:00
         long remainingSeconds = (remaining + 999) / 1000;
         binding.textTimerValue.setText(getString(R.string.format_timer,
                 remainingSeconds / 60, remainingSeconds % 60));
 
-        // Vòng tròn chạy dần theo số giây đã trôi qua
         int totalSeconds = (int) (total / 1000);
         binding.progressTimer.setMax(Math.max(totalSeconds, 1));
         binding.progressTimer.setProgress((int) (totalSeconds - remainingSeconds));
@@ -213,7 +197,6 @@ public class CookingModeActivity extends BaseActivity {
             binding.textTimerHint.setText(getString(R.string.format_step_timer, totalSeconds / 60));
             binding.buttonTimerToggle.setText(R.string.timer_start);
         }
-        // Chưa chạy thì không có gì để đặt lại
         binding.buttonTimerReset.setEnabled(state != CookingModeViewModel.TimerState.IDLE);
     }
 
@@ -235,7 +218,6 @@ public class CookingModeActivity extends BaseActivity {
 
     @Override
     protected void onStop() {
-        // Rời màn hình thì tắt chuông
         stopAlarm();
         super.onStop();
     }

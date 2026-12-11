@@ -34,21 +34,12 @@ import com.sobep.util.RecipeTextParser;
 import java.io.File;
 import java.io.IOException;
 
-/**
- * Màn 5 · Thêm / Sửa món (CN03, CN04). Một màn dùng cho 2 chế độ:
- * - Intent KHÔNG có mã món → Thêm mới.
- * - Intent CÓ mã món → Sửa, điền sẵn thông tin món đọc từ CSDL.
- * Bấm Lưu → AddEditRecipeViewModel ghi vào Room → trả RESULT_OK về màn đã mở nó.
- * Thẻ "Quét chữ từ ảnh" → ScanRecipe → RecipeTextParser tách chữ vào từng ô.
- * Khung ảnh món: "Chọn ảnh" (bộ chọn ảnh hệ thống, không cần quyền) hoặc "Chụp ảnh" (xin quyền CAMERA lúc chạy
- * → app Camera). Đã có ảnh → bấm vào ảnh để chọn ảnh khác, chụp ảnh khác hoặc xoá ảnh.
- */
+/** Màn 5 · Thêm / Sửa món (CN03, CN04): Intent có mã món → Sửa, không có → Thêm. */
 public class AddEditRecipeActivity extends BaseActivity {
 
-    // Khẩu phần hợp lệ, khớp với giới hạn nút +/- ở màn Chi tiết món
     private static final int MIN_SERVINGS = 1;
     private static final int MAX_SERVINGS = 20;
-    // Lưu Uri ảnh đang chờ app Camera chụp, phòng khi hệ thống tạo lại màn này lúc đang ở app Camera
+    // Phòng khi hệ thống tạo lại màn này lúc đang ở app Camera
     private static final String STATE_PENDING_PHOTO_URI = "pending_photo_uri";
 
     private ActivityAddEditRecipeBinding binding;
@@ -56,10 +47,8 @@ public class AddEditRecipeActivity extends BaseActivity {
     private IngredientEditAdapter ingredientAdapter;
     private StepEditAdapter stepAdapter;
 
-    // File app Camera sẽ ghi ảnh món vào (chỉ dùng khi chụp thành công)
     private Uri pendingPhotoUri;
 
-    // Mở màn Quét công thức và nhận lại đoạn chữ quét được
     private final ActivityResultLauncher<Intent> scanLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -69,22 +58,21 @@ public class AddEditRecipeActivity extends BaseActivity {
                 }
             });
 
-    // Ảnh món · 1. Xin quyền CAMERA lúc chạy → hệ thống hiện hộp thoại "Cho phép / Không cho phép"
+    // Ảnh món · 1. Xin quyền CAMERA lúc chạy
     private final ActivityResultLauncher<String> cameraPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(),
             granted -> {
                 if (granted) {
                     launchCamera();
                 } else if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                    // Mới từ chối 1 lần: lần sau vẫn hỏi lại được
                     showToast(R.string.permission_camera_denied);
                 } else {
-                    // Từ chối hẳn ("Không hỏi lại"): hệ thống không hiện hộp thoại nữa → chỉ đường vào Cài đặt
+                    // Từ chối hẳn → chỉ đường vào Cài đặt
                     showPermissionBlockedDialog();
                 }
             });
 
-    // Ảnh món · 2. Mở app Camera chụp, ảnh ghi vào pendingPhotoUri. Kết quả: true = đã chụp
+    // Ảnh món · 2. Mở app Camera chụp
     private final ActivityResultLauncher<Uri> takePictureLauncher = registerForActivityResult(
             new ActivityResultContracts.TakePicture(),
             saved -> {
@@ -94,7 +82,7 @@ public class AddEditRecipeActivity extends BaseActivity {
                 pendingPhotoUri = null;
             });
 
-    // Ảnh món · 3. Bộ chọn ảnh của hệ thống (Photo Picker), không cần quyền đọc bộ nhớ. Huỷ → null
+    // Ảnh món · 3. Bộ chọn ảnh hệ thống (không cần quyền)
     private final ActivityResultLauncher<PickVisualMediaRequest> pickImageLauncher = registerForActivityResult(
             new ActivityResultContracts.PickVisualMedia(),
             uri -> {
@@ -115,7 +103,6 @@ public class AddEditRecipeActivity extends BaseActivity {
                 ? R.string.add_recipe_title : R.string.edit_recipe_title);
 
         viewModel = new ViewModelProvider(this).get(AddEditRecipeViewModel.class);
-        // Thêm → món trống; Sửa → ViewModel đọc món từ CSDL (gọi lại khi xoay màn hình thì bỏ qua)
         viewModel.start(recipeId);
 
         if (savedInstanceState != null) {
@@ -137,7 +124,6 @@ public class AddEditRecipeActivity extends BaseActivity {
     }
 
     private void setupLists() {
-        // LinearLayoutManager đã khai báo trong activity_add_edit_recipe.xml
         ingredientAdapter = new IngredientEditAdapter(position -> viewModel.removeIngredient(position));
         binding.recyclerIngredients.setAdapter(ingredientAdapter);
         stepAdapter = new StepEditAdapter(position -> viewModel.removeStep(position));
@@ -146,7 +132,7 @@ public class AddEditRecipeActivity extends BaseActivity {
 
     private void observeViewModel() {
         viewModel.getRecipe().observe(this, recipe -> {
-            // Chỉ điền form lần đầu. Xoay màn hình: các ô tự giữ chữ đang gõ, không điền đè
+            // Chỉ điền form lần đầu, xoay màn hình thì giữ chữ đang gõ
             if (recipe != null && !viewModel.isFormFilled()) {
                 fillForm(recipe);
                 viewModel.markFormFilled();
@@ -168,7 +154,6 @@ public class AddEditRecipeActivity extends BaseActivity {
                 finish();
             }
         });
-        // Lưu xong → báo màn trước (Main hoặc Chi tiết) rồi đóng
         viewModel.getSavedRecipeId().observe(this, savedId -> {
             if (savedId != null) {
                 setResult(Activity.RESULT_OK);
@@ -177,7 +162,6 @@ public class AddEditRecipeActivity extends BaseActivity {
         });
     }
 
-    /** Điền thông tin món vào các ô nhập (chế độ Sửa) hoặc giá trị mặc định (chế độ Thêm). */
     private void fillForm(Recipe recipe) {
         binding.editName.setText(recipe.name);
         binding.spinnerCategory.setSelection(getCategoryIndex(recipe.category));
@@ -187,7 +171,6 @@ public class AddEditRecipeActivity extends BaseActivity {
         binding.editNote.setText(recipe.note);
     }
 
-    /** Mã danh mục (vd "soup") → vị trí trong Spinner (Spinner dùng string-array recipe_categories cùng thứ tự). */
     private int getCategoryIndex(String category) {
         for (int i = 0; i < Recipe.CATEGORIES.length; i++) {
             if (Recipe.CATEGORIES[i].equals(category)) {
@@ -197,11 +180,7 @@ public class AddEditRecipeActivity extends BaseActivity {
         return 0;
     }
 
-    /**
-     * Điền chữ quét được vào form. ViewModel tách chữ (RecipeTextParser) và thêm nguyên liệu, các bước vào cuối danh sách.
-     * Tên món, thời gian, khẩu phần, ghi chú: CHỈ điền khi ô đang trống → không ghi đè chữ người dùng đã nhập.
-     * Khẩu phần ở chế độ Thêm luôn có sẵn số mặc định (2) nên coi số mặc định đó như ô trống.
-     */
+    /** Điền chữ quét được; tên / thời gian / khẩu phần / ghi chú chỉ điền khi ô đang trống. */
     private void fillFromScannedText(String scannedText) {
         if (TextUtils.isEmpty(scannedText)) {
             return;
@@ -237,10 +216,8 @@ public class AddEditRecipeActivity extends BaseActivity {
 
         binding.buttonPickPhoto.setOnClickListener(v -> pickPhoto());
         binding.buttonTakePhoto.setOnClickListener(v -> takePhotoWithPermission());
-        // Đã có ảnh: bấm vào ảnh → chọn ảnh khác / chụp ảnh khác / xoá ảnh
         binding.imagePhoto.setOnClickListener(v -> showPhotoOptions());
 
-        // Thêm một dòng trống vào bản nháp rồi đặt con trỏ vào ô đầu của dòng mới
         binding.buttonAddIngredient.setOnClickListener(v -> {
             viewModel.addIngredient(new Ingredient());
             focusLastRow(binding.recyclerIngredients);
@@ -251,12 +228,9 @@ public class AddEditRecipeActivity extends BaseActivity {
         });
     }
 
-    // ---------- Ảnh món ----------
-
-    /** Có ảnh → hiện ảnh, ẩn 2 nút; không có ảnh (hoặc file đã mất) → hiện lại 2 nút Chọn ảnh / Chụp ảnh. */
     private void showPhoto(String path) {
         boolean hasPhoto = path != null && new File(path).exists();
-        // Gán null trước: setImageURI bỏ qua nếu Uri trùng Uri cũ
+        // setImageURI bỏ qua nếu Uri trùng Uri cũ
         binding.imagePhoto.setImageURI(null);
         if (hasPhoto) {
             binding.imagePhoto.setImageURI(Uri.fromFile(new File(path)));
@@ -286,20 +260,17 @@ public class AddEditRecipeActivity extends BaseActivity {
                 .show();
     }
 
-    /** Mở bộ chọn ảnh của hệ thống, chỉ hiện ảnh (không hiện video). */
     private void pickPhoto() {
         pickImageLauncher.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
                 .build());
     }
 
-    /** Đã có quyền CAMERA → chụp luôn; chưa có → giải thích (nếu cần) rồi xin quyền. */
     private void takePhotoWithPermission() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
             launchCamera();
         } else if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-            // Người dùng từng từ chối → nói rõ vì sao cần quyền trước khi hỏi lại
             new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.permission_camera_title)
                     .setMessage(R.string.permission_camera_rationale_photo)
@@ -312,7 +283,6 @@ public class AddEditRecipeActivity extends BaseActivity {
         }
     }
 
-    /** Tạo file ảnh tạm rồi mở app Camera (Intent ngầm định ACTION_IMAGE_CAPTURE bên trong TakePicture). */
     private void launchCamera() {
         try {
             pendingPhotoUri = ImageStorage.createCameraPhotoUri(this);
@@ -326,7 +296,6 @@ public class AddEditRecipeActivity extends BaseActivity {
         }
     }
 
-    /** Quyền đã bị tắt hẳn: mở trang thông tin app trong Cài đặt (Intent ngầm định). */
     private void showPermissionBlockedDialog() {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.permission_camera_title)
@@ -340,9 +309,6 @@ public class AddEditRecipeActivity extends BaseActivity {
                 .show();
     }
 
-    // ---------- Danh sách nguyên liệu / bước ----------
-
-    /** Đợi RecyclerView vẽ xong dòng mới (post) rồi đặt con trỏ vào ô nhập đầu tiên của dòng đó. */
     private void focusLastRow(RecyclerView recyclerView) {
         recyclerView.post(() -> {
             RecyclerView.Adapter<?> adapter = recyclerView.getAdapter();
@@ -360,7 +326,7 @@ public class AddEditRecipeActivity extends BaseActivity {
     }
 
     private void saveRecipe() {
-        // Ảnh vừa chọn chưa lưu xong (thường dưới 1 giây) → đợi, tránh lưu món mà thiếu ảnh
+        // Ảnh vừa chọn chưa lưu xong → đợi
         if (viewModel.isPhotoProcessing()) {
             showToast(R.string.msg_photo_processing);
             return;
@@ -378,12 +344,10 @@ public class AddEditRecipeActivity extends BaseActivity {
             return;
         }
 
-        // Món gốc trong ViewModel (giữ id, yêu thích, ngày tạo...); chưa đọc xong thì chưa cho lưu
         Recipe recipe = viewModel.getRecipe().getValue();
         if (recipe == null) {
             return;
         }
-        // Chép dữ liệu form vào món
         recipe.name = name;
         recipe.category = Recipe.CATEGORIES[binding.spinnerCategory.getSelectedItemPosition()];
         recipe.cookTimeMinutes = parseInt(textOf(binding.editCookTime));
@@ -393,7 +357,7 @@ public class AddEditRecipeActivity extends BaseActivity {
         String note = textOf(binding.editNote);
         recipe.note = note.isEmpty() ? null : note;
 
-        // Nguyên liệu và các bước đã nằm sẵn trong bản nháp của ViewModel (TextWatcher ghi vào khi gõ)
+        // Nguyên liệu và các bước đã nằm sẵn trong bản nháp của ViewModel
         viewModel.save(recipe);
     }
 
@@ -401,7 +365,6 @@ public class AddEditRecipeActivity extends BaseActivity {
         return editText.getText() == null ? "" : editText.getText().toString().trim();
     }
 
-    /** Ô trống hoặc gõ sai → 0. */
     private static int parseInt(String text) {
         try {
             return Integer.parseInt(text);

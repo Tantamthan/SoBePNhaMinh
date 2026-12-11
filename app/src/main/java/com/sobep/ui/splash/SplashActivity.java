@@ -9,17 +9,13 @@ import com.sobep.databinding.ActivitySplashBinding;
 import com.sobep.ui.BaseActivity;
 import com.sobep.ui.main.MainActivity;
 
-/**
- * Màn 1 · Splash: hiện logo khoảng 1,2 giây rồi mở màn Sổ công thức.
- * Gọi finish() để bấm Back ở màn chính sẽ thoát app, không quay lại Splash.
- */
+/** Màn 1 · Splash: hiện logo ~1,2 giây rồi mở màn chính. */
 public class SplashActivity extends BaseActivity {
 
     private static final long SPLASH_DELAY_MS = 1200L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable openMainScreen = () -> {
-        // Intent tường minh: chỉ rõ Activity cần mở là MainActivity
         startActivity(new Intent(this, MainActivity.class));
         finish();
     };
@@ -41,7 +37,7 @@ public class SplashActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
-        // Người dùng thoát giữa chừng thì huỷ lệnh mở màn chính, tránh app tự bật lại
+        // Thoát giữa chừng thì huỷ lệnh mở màn chính
         handler.removeCallbacks(openMainScreen);
         super.onDestroy();
     }

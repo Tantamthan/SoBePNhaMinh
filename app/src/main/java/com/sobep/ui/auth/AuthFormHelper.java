@@ -17,19 +17,12 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException;
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException;
 import com.sobep.R;
 
-/**
- * Dùng chung cho màn Đăng nhập và Đăng ký:
- * - Kiểm tra ô nhập TRƯỚC khi gửi lên Firebase (đỡ tốn lượt gọi mạng, báo lỗi ngay dưới ô).
- * - Đổi lỗi Firebase (tiếng Anh, mã lỗi) thành câu tiếng Việt dễ hiểu.
- * Trả về mã chuỗi trong strings.xml; 0 = không có lỗi.
- */
+/** Kiểm tra ô nhập và đổi lỗi Firebase thành câu tiếng Việt (mã chuỗi, 0 = không lỗi). */
 public final class AuthFormHelper {
 
-    /** Firebase bắt buộc mật khẩu tối thiểu 6 ký tự. */
     public static final int MIN_PASSWORD_LENGTH = 6;
 
     private AuthFormHelper() {
-        // Chỉ chứa hàm tĩnh
     }
 
     @StringRes
@@ -54,10 +47,7 @@ public final class AuthFormHelper {
         return 0;
     }
 
-    /**
-     * Lỗi Firebase → câu báo cho người dùng.
-     * Thứ tự kiểm tra quan trọng: WeakPassword là lớp con của InvalidCredentials nên phải xét trước.
-     */
+    /** WeakPassword là lớp con của InvalidCredentials nên phải xét trước. */
     @StringRes
     public static int messageFor(Exception error) {
         if (error instanceof FirebaseNetworkException) {
@@ -73,7 +63,6 @@ public final class AuthFormHelper {
             return R.string.error_auth_email_in_use;
         }
         if (error instanceof FirebaseAuthInvalidUserException) {
-            // Tài khoản bị khoá trên Firebase Console, hoặc email chưa đăng ký
             String code = ((FirebaseAuthInvalidUserException) error).getErrorCode();
             return "ERROR_USER_DISABLED".equals(code)
                     ? R.string.error_auth_user_disabled : R.string.error_auth_wrong_credentials;
@@ -89,11 +78,7 @@ public final class AuthFormHelper {
         return R.string.error_auth_unknown;
     }
 
-    /**
-     * Lỗi khi gửi thư quên mật khẩu → câu báo. Khác đăng nhập ở chỗ không có mật khẩu,
-     * nên không được báo "Email hoặc mật khẩu không đúng".
-     * (Chỉ gặp "chưa có tài khoản" khi tắt chống dò email trên Console; mặc định Firebase báo thành công.)
-     */
+    /** Lỗi gửi thư quên mật khẩu (không báo "sai mật khẩu"). */
     @StringRes
     public static int messageForPasswordReset(Exception error) {
         if (error instanceof FirebaseAuthInvalidUserException) {
@@ -105,25 +90,20 @@ public final class AuthFormHelper {
         return res == R.string.error_auth_wrong_credentials ? R.string.error_auth_unknown : res;
     }
 
-    /**
-     * Lỗi khi lấy tài khoản Google từ Credential Manager (TRƯỚC khi gửi lên Firebase) → câu báo.
-     * Trường hợp người dùng tự đóng bảng chọn (GetCredentialCancellationException) không coi là lỗi,
-     * LoginActivity xử lý riêng nên không có ở đây.
-     */
+    /** Lỗi lấy tài khoản Google từ Credential Manager. */
     @StringRes
     public static int messageForGoogle(GetCredentialException error) {
         if (error instanceof NoCredentialException) {
-            // Máy chưa đăng nhập tài khoản Google nào (hoặc không có Google Play)
             return R.string.error_google_no_account;
         }
         if (error instanceof GetCredentialInterruptedException) {
             return R.string.error_auth_network;
         }
-        // Còn lại: thường do cấu hình (thiếu SHA-1 trên Firebase Console, sai Web client ID)
+        // Thường do cấu hình (thiếu SHA-1, sai Web client ID)
         return R.string.error_google_failed;
     }
 
-    /** Chưa bật "Email/Password" trong Firebase Console → Authentication → Sign-in method. */
+    /** Chưa bật Email/Password trong Firebase Console. */
     private static boolean isProviderDisabled(Exception error) {
         if (error instanceof FirebaseAuthException
                 && "ERROR_OPERATION_NOT_ALLOWED".equals(((FirebaseAuthException) error).getErrorCode())) {

@@ -16,16 +16,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Đọc danh sách món mẫu từ assets/mon_mau.json bằng org.json (có sẵn trong Android, không cần thư viện thêm).
- * Đọc file là thao tác chậm → phải gọi ở luồng nền, không gọi trên main thread.
- */
+/** Đọc món mẫu từ assets/mon_mau.json. Gọi ở luồng nền. */
 public final class SampleRecipeLoader {
 
     private static final String FILE_NAME = "mon_mau.json";
 
     private SampleRecipeLoader() {
-        // Lớp tiện ích, không tạo đối tượng
     }
 
     public static List<SampleRecipe> load(Context context) throws IOException, JSONException {
@@ -46,7 +42,6 @@ public final class SampleRecipeLoader {
         recipe.category = obj.optString("category", recipe.category);
         recipe.cookTimeMinutes = obj.optInt("cookTimeMinutes", 0);
         recipe.servings = obj.optInt("servings", recipe.servings);
-        // optString trả "" nếu không có ghi chú → đổi thành null cho giống món tự nhập
         String note = obj.optString("note", "");
         recipe.note = note.isEmpty() ? null : note;
 
@@ -80,7 +75,6 @@ public final class SampleRecipeLoader {
         return recipe;
     }
 
-    /** Đọc cả file trong assets thành chuỗi UTF-8 (giữ đúng dấu tiếng Việt). */
     private static String readAsset(Context context, String fileName) throws IOException {
         try (InputStream input = context.getAssets().open(fileName);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {

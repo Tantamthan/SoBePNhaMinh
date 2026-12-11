@@ -41,19 +41,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * CN15: tab Cộng đồng – đăng món, tải bài mới nhất, gỡ bài của mình, báo cáo bài của người khác.
- *
- * Dữ liệu trên Firestore:
- *   community_recipes/{uid}_{cloudId}                 một bài (xem CommunityMapper), kèm "thumb" nếu có ảnh
- *   community_recipes/{postId}/photo/main             ảnh lớn { data: Blob } (bước 8d, xem CloudPhoto)
- *   community_recipes/{postId}/reports/{uid người báo} một báo cáo; chỉ xem được trên Firebase Console
- * Quyền đọc / ghi do Security Rules (file firestore.rules) kiểm tra ở MÁY CHỦ.
- *
- * Bước 8d – ảnh KHÔNG dùng Firebase Storage (bắt buộc gói Blaze trả phí) mà nén nhỏ rồi lưu thẳng vào
- * Firestore dưới dạng Blob. Bài + ảnh ghi chung một WriteBatch: thành công cả hai hoặc không ghi gì.
- *
- * Không đụng Room: lưu bài vào sổ đi qua RecipeRepository giống món mẫu.
- * Firebase gọi callback trên main thread → ViewModel setValue được ngay.
+ * CN15: tab Cộng đồng – đăng món, tải bài mới nhất, gỡ bài, báo cáo bài.
+ * Ảnh nén nhỏ lưu thẳng vào Firestore (Blob), không dùng Storage. Quyền do firestore.rules kiểm tra.
  */
 public class CommunityRepository {
 
@@ -66,32 +55,28 @@ public class CommunityRepository {
     private static final String F_REASON = "reason";
     private static final String F_REPORTED_AT = "reportedAt";
 
-    /** Lý do báo cáo – phải khớp danh sách trong firestore.rules. */
+    /** Phải khớp danh sách trong firestore.rules. */
     public static final String REASON_INAPPROPRIATE = "inappropriate";
     public static final String REASON_SPAM = "spam";
     public static final String REASON_OTHER = "other";
 
-    // Chỉ tải 50 bài mới nhất: đủ cho đồ án, đỡ tốn lượt đọc miễn phí (50.000 lượt/ngày)
+    // 50 bài mới nhất: đỡ tốn lượt đọc miễn phí
     private static final int PAGE_SIZE = 50;
-    // Chờ máy chủ tối đa 15 giây. Lưu ý: khi mất mạng, lệnh GHI của Firestore không báo lỗi mà chờ mãi
-    // (giữ trong máy, có mạng thì tự gửi) → hết giờ sẽ báo TimeoutException
+    // Mất mạng thì lệnh GHI của Firestore không báo lỗi mà chờ mãi → tự đặt giờ chờ
     private static final long TIMEOUT_SECONDS = 15;
 
-    // Bài đã báo cáo → ẩn trên máy này (mỗi tài khoản một danh sách)
+    // Bài đã báo cáo → ẩn trên máy này
     private static final String PREFS = "community";
     private static final String KEY_HIDDEN = "hidden_";
 
-    // Luồng nền nén ảnh (đọc file + xử lý Bitmap không được chạy trên main thread), dùng chung cho mọi đối tượng
     private static final ExecutorService PHOTO_EXECUTOR = Executors.newSingleThreadExecutor();
 
-    /** Kết quả trả về ViewModel (gọi trên main thread). */
     public interface Callback<T> {
         void onSuccess(T result);
 
         void onError(@NonNull Exception error);
     }
 
-    /** Kết quả tải danh sách: các bài được hiện + số bài bị bỏ qua vì người dùng đã báo cáo (để chọn câu báo trống). */
     public static final class LatestPosts {
         public final List<CommunityRecipe> posts;
         public final int hiddenCount;
@@ -114,22 +99,17 @@ public class CommunityRepository {
         prefs = application.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** uid người đang đăng nhập; null = chưa đăng nhập (tab Cộng đồng bị ẩn). */
     @Nullable
     public String getCurrentUid() {
         FirebaseUser user = auth.getCurrentUser();
         return user == null ? null : user.getUid();
     }
 
-    /** Tên sẽ hiện dưới bài đăng (tên Google hoặc phần trước @ của email, không lộ cả email). */
     public String getAuthorName() {
         FirebaseUser user = auth.getCurrentUser();
         return user == null ? "" : CommunityMapper.authorNameFor(user.getDisplayName(), user.getEmail());
     }
 
-    // ---------- Đọc ----------
-
-    /** 50 bài mới nhất (kèm ảnh nhỏ nếu có), đã bỏ các bài người dùng từng báo cáo. */
     public void loadLatest(@NonNull Callback<LatestPosts> callback) {
         String uid = getCurrentUid();
         if (uid == null) {
@@ -140,7 +120,7 @@ public class CommunityRepository {
         Task<QuerySnapshot> task = community()
                 .orderBy(CommunityMapper.F_POSTED_AT, Query.Direction.DESCENDING)
                 .limit(PAGE_SIZE)
-                // Bắt buộc hỏi máy chủ: mất mạng thì báo lỗi, không hiện danh sách cũ trong bộ nhớ đệm
+                // Bắt buộc hỏi máy chủ: mất mạng thì báo lỗi
                 .get(Source.SERVER);
         withTimeout(task).addOnCompleteListener(result -> {
             if (!result.isSuccessful() || result.getResult() == null) {
@@ -155,7 +135,6 @@ public class CommunityRepository {
                     continue;
                 }
                 CommunityRecipe post = CommunityMapper.fromDocument(doc.getId(), doc.getData());
-                // Field "thumb" sai kiểu (không phải Blob) thì coi như bài không có ảnh
                 Object thumb = doc.get(CommunityMapper.F_THUMB);
                 if (thumb instanceof Blob) {
                     post.thumb = ((Blob) thumb).toBytes();
@@ -166,10 +145,7 @@ public class CommunityRepository {
         });
     }
 
-    /**
-     * Bước 8d: tải ảnh lớn của một bài (document photo/main). Bài không có ảnh → onSuccess(null).
-     * Không ép hỏi máy chủ: ảnh đã xem rồi thì Firestore lấy được từ bộ nhớ đệm, kể cả khi mất mạng.
-     */
+    /** Tải ảnh lớn của một bài; không có ảnh → onSuccess(null). */
     public void loadPhoto(@NonNull String postId, @NonNull Callback<byte[]> callback) {
         withTimeout(photoOf(postId).get()).addOnCompleteListener(result -> {
             if (!result.isSuccessful() || result.getResult() == null) {
@@ -181,16 +157,7 @@ public class CommunityRepository {
         });
     }
 
-    // ---------- Ghi ----------
-
-    /**
-     * Đăng món lên cộng đồng. Mã bài = "{uid}_{cloudId}" nên đăng lại cùng món sẽ cập nhật bài cũ.
-     * Gửi chữ (tên, loại, thời gian, khẩu phần, ghi chú, nguyên liệu, các bước) và ảnh món nếu có:
-     *   1. Luồng nền: nén ảnh thành ảnh lớn 800 px (≤ 300 KB) + ảnh nhỏ 240 px (≤ 30 KB).
-     *   2. Main thread: một WriteBatch ghi bài (kèm thumb) + photo/main. Món không có ảnh (hoặc vừa xoá ảnh)
-     *      thì xoá photo/main cũ để bài không còn ảnh cũ.
-     * Nén ảnh lỗi → vẫn đăng phần chữ.
-     */
+    /** Đăng món (đăng lại cùng món thì cập nhật bài cũ). Nén ảnh ở luồng nền rồi ghi bài + ảnh chung một WriteBatch. */
     public void publish(@NonNull Recipe recipe, @NonNull List<Ingredient> ingredients, @NonNull List<Step> steps,
                         @NonNull Callback<Void> callback) {
         String uid = getCurrentUid();
@@ -203,7 +170,7 @@ public class CommunityRepository {
         String postId = CommunityMapper.postIdFor(uid, recipe.cloudId);
         String photoPath = recipe.imagePath;
 
-        // Bước 1: nén ảnh ở luồng nền, xong thì báo kết quả qua TaskCompletionSource
+        // Bước 1: nén ảnh ở luồng nền
         TaskCompletionSource<EncodedPhotos> encoding = new TaskCompletionSource<>();
         PHOTO_EXECUTOR.execute(() -> {
             try {
@@ -213,7 +180,7 @@ public class CommunityRepository {
             }
         });
         encoding.getTask()
-                // Bước 2: continueWithTask không chỉ định Executor → chạy tiếp trên main thread
+                // Bước 2: chạy tiếp trên main thread
                 .continueWithTask(encoded -> {
                     EncodedPhotos photos = null;
                     if (encoded.isSuccessful()) {
@@ -242,7 +209,6 @@ public class CommunityRepository {
                 });
     }
 
-    /** Hai bản ảnh đã nén, sẵn sàng gửi lên. */
     private static final class EncodedPhotos {
         final byte[] full;
         final byte[] thumb;
@@ -253,7 +219,7 @@ public class CommunityRepository {
         }
     }
 
-    /** Chạy ở luồng nền. Món không có ảnh / nén không đạt giới hạn → null. Phải có đủ CẢ hai bản mới gửi. */
+    /** Chạy ở luồng nền. Không có ảnh / nén không đạt → null. */
     @Nullable
     private EncodedPhotos encodePhotos(@Nullable String path) {
         byte[] full = ImageStorage.compressForUpload(application, path,
@@ -266,10 +232,7 @@ public class CommunityRepository {
         return thumb == null ? null : new EncodedPhotos(full, thumb);
     }
 
-    /**
-     * Gỡ bài của chính mình (Rules chặn nếu không phải tác giả). Firestore KHÔNG tự xoá document con,
-     * nên xoá luôn ảnh lớn photo/main trong cùng một WriteBatch.
-     */
+    /** Gỡ bài của mình; xoá luôn ảnh photo/main (Firestore không tự xoá document con). */
     public void delete(@NonNull CommunityRecipe post, @NonNull Callback<Void> callback) {
         WriteBatch batch = firestore.batch();
         batch.delete(photoOf(post.postId));
@@ -283,10 +246,7 @@ public class CommunityRepository {
         });
     }
 
-    /**
-     * Báo cáo bài của người khác: ghi reports/{uid của mình} (mỗi người một báo cáo cho mỗi bài).
-     * Ẩn bài trên máy này ngay, kể cả khi mạng chậm (lệnh ghi sẽ tự gửi khi có mạng).
-     */
+    /** Báo cáo bài của người khác và ẩn bài trên máy này ngay. */
     public void report(@NonNull CommunityRecipe post, @NonNull String reason, @NonNull Callback<Void> callback) {
         String uid = getCurrentUid();
         if (uid == null) {
@@ -308,10 +268,8 @@ public class CommunityRepository {
                 });
     }
 
-    // ---------- Bài đã ẩn (SharedPreferences) ----------
-
     public Set<String> getHiddenPostIds(@NonNull String uid) {
-        // Trả bản sao: không được sửa trực tiếp Set do SharedPreferences trả về
+        // Trả bản sao: không được sửa Set của SharedPreferences
         return new HashSet<>(prefs.getStringSet(KEY_HIDDEN + uid, new HashSet<>()));
     }
 
@@ -321,18 +279,14 @@ public class CommunityRepository {
         prefs.edit().putStringSet(KEY_HIDDEN + uid, hidden).apply();
     }
 
-    // ---------- Tiện ích ----------
-
     private CollectionReference community() {
         return firestore.collection(COLLECTION_COMMUNITY);
     }
 
-    /** community_recipes/{postId}/photo/main – nơi để ảnh lớn của bài. */
     private DocumentReference photoOf(String postId) {
         return community().document(postId).collection(COLLECTION_PHOTO).document(DOC_PHOTO_MAIN);
     }
 
-    /** Hết TIMEOUT_SECONDS mà máy chủ chưa trả lời → Task lỗi với TimeoutException. */
     private static <T> Task<T> withTimeout(Task<T> task) {
         return Tasks.withTimeout(task, TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
